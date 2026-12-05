@@ -9,13 +9,16 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export function createMotionGenerator({ env = process.env, spawnImpl = spawn, onDiagnostic = () => {} } = {}) {
   let ready = false, poseProfile = null, error = 'Motion model is not configured. No weights have been downloaded.', child, pending, serial = 0, closed = false;
   const enabled = env.ENABLE_MOTION === '1';
+  const provider = env.MOTION_PROVIDER || 'robostar';
+  const madis = provider === 'madis';
   function fail(message) {
     ready = false; error = message;
     if (pending) { clearTimeout(pending.timer); pending.reject(new Error(message)); pending = null; }
   }
-  if (enabled && env.MOTION_PYTHON && env.MOTION_MODEL_DIR && env.MOTION_BASE_DIR) {
+  if (enabled && !['robostar', 'madis'].includes(provider)) error = 'Unsupported MOTION_PROVIDER.';
+  else if (enabled && env.MOTION_PYTHON && (madis || (env.MOTION_MODEL_DIR && env.MOTION_BASE_DIR))) {
     error = 'Motion model is warming up.';
-    child = spawnImpl(env.MOTION_PYTHON, ['-u', resolve(root, 'motion/worker.py')], {
+    child = spawnImpl(env.MOTION_PYTHON, ['-u', resolve(root, madis ? 'motion/madis_worker.py' : 'motion/worker.py')], {
       cwd: root, env: { ...env, PYTHONIOENCODING: 'utf-8', HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' },
       windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -47,6 +50,7 @@ export function createMotionGenerator({ env = process.env, spawnImpl = spawn, on
   return {
     get ready() { return ready && !closed; }, get error() { return error; },
     get poseProfile() { return poseProfile; },
+    get model() { return madis ? 'MaDiS How2Sign' : provider === 'robostar' ? 'RoboSTAR' : null; },
     get busy() { return Boolean(pending); },
     generate(text) {
       if (!ready || closed) return Promise.reject(new Error(error || 'Motion model is not ready.'));

@@ -1,4 +1,20 @@
 const $ = id => document.getElementById(id);
+if (globalThis.CompanionBimOrigin) {
+  document.querySelector('h1 + p').textContent = '示范库中的 BIM 动作会随 YouTube 字幕播放。';
+  document.querySelector('ol').replaceChildren(...['打开 YouTube 视频并开启英文 CC。', '打开伴看面板，点击播放 BIM 动作。'].map(text => {
+    const item = document.createElement('li'); item.textContent = text; return item;
+  }));
+  const [info, accuracy] = document.querySelectorAll('.note');
+  info.textContent = '字幕在浏览器中处理。扩展从云端下载对应动作。';
+  accuracy.textContent = '试播只覆盖指定字幕。请保留 YouTube 原字幕。';
+  const attribution = document.createElement('a');
+  attribution.href = globalThis.CompanionBimOrigin + '/index.json';
+  attribution.target = '_blank';
+  attribution.rel = 'noopener noreferrer';
+  attribution.textContent = '动作来源与许可';
+  accuracy.append(' ', attribution);
+  document.querySelector('details').hidden = true;
+} else {
 const settings = await getCompanionSettings();
 $('backend').value = settings.backend;
 $('token').value = settings.appToken;
@@ -13,6 +29,7 @@ $('save').onclick = async () => {
     $('status').textContent = '已保存本机后端设置。';
   } catch (e) { $('status').textContent = e.message; }
 };
+}
 $('open').onclick = async () => {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

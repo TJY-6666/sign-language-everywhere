@@ -1,0 +1,13 @@
+{
+  "fixture": "test captions",
+  "installedExtension": true,
+  "avatarLoads": 3,
+  "missingCaptionPreserved": true,
+  "cloud": [
+    "/index.json",
+    "/clips/5aac6e35de9ab3e9074ccbfe3cd5d8f3f03f0cdadbd91682a2245535c7c6ea94.json",
+    "/clips/d0594435d7fa5a24f6465d7c85b78ec4a451f66ffc449c18afe0cf47329a1e43.json",
+    "/clips/2179c240d2beb4d344f35dc7c01cd3bb78500d029e2af238910bc7478c894141.json"
+  ],
+  "localRequests": 0
+}

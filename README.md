@@ -1,110 +1,44 @@
-# YouTube Sign Companion
+# Sign Language Everywhere
 
-A desktop Chrome prototype that turns English YouTube captions into experimental ASL motion beside the original video. There is no video upload step. The current viewer uses one pipeline: **English captions → RoboSTAR → Three.js Avatar**.
+A reader can know a sign in Bahasa Isyarat Malaysia (BIM) and still be unfamiliar with the written word. This project keeps the original Malay or English sentence visible while a 3D avatar plays a sign for a supported expression.
 
-**Status:** local model integration and browser playback work. Handshapes, source-pose interpretation and ASL meaning remain unresolved. This is not a verified sign-language interpreter. Vultr deployment, public URLs and competition acceptance must be verified separately.
+**Start here:** [Watch the short caption demo](docs/demo/bim-cloud-demo.mp4) · [Read the English pitch](docs/BIM-Pitch-Outline-EN.md) · [See the implementation plan](docs/BIM-PRODUCT-HANDOFF.md).
 
-## What the prototype does
+![Avatar in the YouTube caption prototype](docs/demo/verified-frame.png)
 
-- Tries to read a complete English caption track when a normal YouTube watch page opens.
-- Sends caption text to the model only after the user starts processing and gives consent.
-- Prepares upcoming segments within a rolling 30-second window. Prepared motion waits for the source video clock.
-- Uses visible English CC when a complete track cannot be read. There is no audio fallback in the current viewer.
-- Handles pause, seek, stop and replay. Missing current motion may pause the source video to buffer.
-- Shows original captions, the sentence attached to the displayed motion, and the actual input path.
-- Renders an upper-body Avatar and synchronized hand close-ups in the viewer's browser.
+## What teammates can try
 
-The separate [caption workspace](public/demo.html) accepts a short sentence for a real authenticated model request. It does not fetch YouTube videos or substitute stored signs. Its download link serves the current sanitized extension package.
+| Entry point | How to try it | Current scope |
+| --- | --- | --- |
+| Classroom | On Windows with Node.js 22 or newer, double-click **Start-Classroom.cmd**. If port 4327 is already used by another copy, close that server first. The page opens at <http://127.0.0.1:4327/classroom.html>. | The three sample motions are bundled. Live Malay or English speech requires microphone permission and your own Azure Speech F0 region and key. Enter them in the local page. Try “Pen itu di bawah buku.” |
+| YouTube | From the repo root run the Python command below, extract the ZIP, and choose **Load unpacked** in Chrome's extensions developer mode. Refresh a YouTube video with English CC and open the companion. | The pilot matches supported full captions and fetches motions from the cloud. The recorded demo uses controlled captions. “Above.” is a test case. |
+| Google Meet pilot | Load [pilots/meet](pilots/meet) as an unpacked Chrome extension. Enter a meeting and turn on captions. | Experiments with the visible caption phrases *di atas* and *di bawah*. Live meeting behaviour still needs testing. |
+| Text lookup | First development milestone (M1). See the example below. | Planned. |
 
-![Actual local workspace](docs/screenshots/workspace-desktop.png)
+Build the BIM extension with Python 3:
 
-[Watch the local product recording](docs/local-product-demo.mp4). It shows actual model calls and is labelled local, with Vultr deployment pending and ASL unverified. See [VALIDATION.md](submission/VALIDATION.md) for the scope of the checks.
+~~~sh
+python scripts/package-extension.py --bim-origin https://bim-motion-library.tanjunyong9960.workers.dev
+~~~
 
-## Target users and problem
+The ZIP is written to `output/youtube-bim-cloud-extension.zip`. The [cloud index](https://bim-motion-library.tanjunyong9960.workers.dev/index.json) serves motion assets. The classroom page runs on the computer that opens it.
 
-The intended audience is sign-language users who would like an additional signed view while watching English educational videos. Caption preference, language proficiency and sign-language fluency vary across individuals. This prototype does not assume that all Deaf or hard-of-hearing viewers prefer signing, and no demand-size claim or user-validation result is made.
+## First development milestone
 
-The project explores the viewing workflow and synchronization problem. A model that produces motion is insufficient evidence that the output communicates the input correctly.
+All new product UI uses **English**. Users can enter Malay or English. The older classroom, Meet and extension pilots contain Chinese UI strings.
 
-## Architecture
+Paste “The book is above the table.”, select **above**, see the matching sign beside the sentence, and replay it. Selecting **book** keeps the sentence visible and shows “No BIM sign available for this term yet.” For Malay, selecting **di bawah** treats the two words as one expression. A failed download offers **Try again**. Switching terms immediately cancels the previous selection's playback. Document a sign as confirmed only when its meaning and motion have a BIM review record.
 
-![Architecture](public/architecture.svg)
+## Repository map
 
-1. **Chrome MV3 extension:** reads English timed-text data, reuses the player's normal caption responses, or reads visible CC. It maintains the video clock and caption queue.
-2. **Authenticated Node API:** validates bounded requests and app tokens, serializes local GPU work, and returns motion with provenance.
-3. **Resident RoboSTAR worker:** loads pinned pretrained weights, produces motion133, and applies the explicitly experimental pose profile.
-4. **Three.js renderer:** applies the motion to a browser Avatar and complete skinned hand assets.
-5. **Target cloud deployment:** Caddy terminates HTTPS on Vultr; Node and the model run in a GPU container. This diagram marks the cloud boundary as planned until it is actually verified.
+| Folder | Contents |
+| --- | --- |
+| [docs](docs) | Current pitch, product handoff and motion review guide. The current demo recording and its test report are in [docs/demo](docs/demo). |
+| [assets/bim](assets/bim) | Above, Below and One, distributed under CC BY-NC-SA 4.0. The index credits the MySign creators, lists source files and explains the conversion. The demo entries still need BIM user review. |
+| [public](public), [server](server) | Classroom page, local server and historical demo routes. |
+| [extension](extension), [pilots/meet](pilots/meet) | YouTube companion, shared Three.js avatar and standalone Meet experiment. |
+| [scripts](scripts), [tests](tests) | Conversion, motion checks, joining, packaging and tests. Running research batches requires separately obtained recordings and model dependencies. |
+| [deploy/bim-motion](deploy/bim-motion) | Configuration for the cloud motion library. |
+| [submission](submission) | Earlier YouTube Sign Companion submission and demo. These files describe that milestone. |
 
-## Local setup
-
-Requirements: Node.js 22+, Python 3.10, desktop Chrome and a compatible NVIDIA CUDA GPU. GPU memory and latency must be measured on the selected machine. Setup downloads roughly 7.3 GB of motion weights plus tokenizer files and a separate CUDA/Python environment.
-
-```bash
-npm ci
-python3.10 -m venv .venv-motion
-.venv-motion/bin/python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
-.venv-motion/bin/python -m pip install -r motion/requirements.txt
-git clone https://github.com/zyjOrz/RoboSTAR.git tmp/robostar-src
-git -C tmp/robostar-src checkout 2371ba3e7cdd57242b4a96709a977eabc298e940
-.venv-motion/bin/python motion/download.py --accept-large-download --directory models
-```
-
-Create `.env.local` with a fresh random `APP_TOKEN` and `ENABLE_GENERATION=0`. Create `.env.motion.local` from this example, adapting paths to your operating system:
-
-```dotenv
-ENABLE_MOTION=1
-MOTION_PYTHON=.venv-motion/bin/python
-MOTION_SOURCE_DIR=tmp/robostar-src
-MOTION_MODEL_DIR=models/robostar
-MOTION_BASE_DIR=models/mt5
-MOTION_DTYPE=bf16
-MOTION_POSE_PROFILE=experimental-inverse
-ENABLE_FRAMEGEN=0
-```
-
-On Windows use `.venv-motion\Scripts\python.exe` for Python commands and `MOTION_PYTHON`. Use `float32` when the GPU cannot execute BF16; test available memory and speed. The pose profile is a hypothesis, not a verified repair. It does not require the private SMPL-X reference asset.
-
-```bash
-npm start
-```
-
-Open `http://127.0.0.1:4318/demo.html`. Wait for `/api/health` to report `motionReady: true`. Enter a sentence, the app token and consent to run the workspace. The token is kept in the page's memory, not stored in localStorage or included in a URL.
-
-### Chrome extension
-
-1. Download and unzip `public/downloads/youtube-sign-companion-extension.zip`, or use the repository's `extension` directory.
-2. Open `chrome://extensions`, enable Developer mode and select **Load unpacked**.
-3. Open the popup's **后端连接设置** (backend connection settings). Set the backend origin and app token, then **保存后端设置** (save).
-4. Refresh a normal English YouTube video and enable English CC.
-5. Open **YouTube 伴看面板**, agree to caption processing, then **开始实时翻译**. The action name describes the intended workflow; it does not certify real-time performance or correct ASL.
-
-No captions means no translation. A video's captions, YouTube page changes and browser throttling can affect availability. Keep the original captions visible.
-
-## Vultr deployment
-
-Use [the caption-only deployment guide](submission/DEPLOYMENT.md) and `deploy/compose.caption.yaml`. This build does not install Whisper, SD-Turbo or a server-side frame-rendering browser. Historical experiments remain in the workspace but are excluded from the current user workflow.
-
-You need a deployable GPU instance, sufficient account cost limits, a domain you control, and confirmation that your credits cover the selected service. A credit balance does not override instance-cost limits. No claim is made that the prepared image has passed a real Vultr run until cloud evidence is added.
-
-## Validation and limits
-
-Run `npm test` for API authentication, request bounds, queue behavior, caption ingestion, renderer contracts and related regressions. Run the Python motion tests with the configured Python environment. Browser checks use clearly labelled controlled pages and are separate from live YouTube compatibility and linguistic validation.
-
-`scripts/submission-browser-check.mjs` expects the local resident model at port 4318. It creates an authenticated loopback proxy on 4324 for its own checks, runs actual inference and records the workspace. It does not start a second GPU model or call a paid API. Its model-unavailable state is a deliberate fixture; generated motion requests use the real local model.
-
-Known limitations:
-
-- Source-pose interpretation, handshapes, facial grammar and ASL meaning have not been validated with fluent ASL users. Some generated motion is visibly implausible.
-- No reliable arbitrary-video translation, whole-video coverage, zero-latency playback or multi-user capacity is claimed.
-- Timestamp interpolation is not linguistic word alignment.
-- Captions and an app token are required. The current public demo is an authenticated evaluation workspace.
-- The public release excludes weights, private reference models, local credentials, browser profiles and participant emails.
-
-## Credits and licensing
-
-See [THIRD_PARTY.md](submission/THIRD_PARTY.md). Pretrained model and asset terms apply separately. This project does not redistribute RoboSTAR weights, a private SMPL-X model, YouTube footage or Signapse output. Third-party license notices are included with the bundled runtime assets. No claim of independently training the motion model is made.
-
-## Submission status
-
-The project is prepared for **HackGlobal 2026 · Multimodal and accessibility**. [Public source](https://github.com/TJY-6666/youtube-sign-companion) and the local recording are published. The backend is not yet deployed on Vultr and no accepted competition submission is claimed. See [STATUS.md](submission/STATUS.md) for the exact remaining items.
+Run the JavaScript tests from the repo root with `npm ci` followed by `npm test`. The classroom launcher and BIM extension build do not require downloading the research models. Research recordings, backup inventories and credentials stay in the local research workspace.

@@ -1,4 +1,5 @@
 importScripts('connection.js');
+importScripts('bim-origin.js', 'bim-library.js');
 let activeTabId = null;
 let captureId = null, revision = 0;
 const publicMotionAssets = new Set(['avatar/phrases/library.json', 'avatar/demo/timeline.json',
@@ -32,6 +33,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return { ok: true };
     }
     if (!sender.tab || !sender.tab.url?.startsWith('https://www.youtube.com/watch?')) throw new Error('Use a normal YouTube watch page.');
+    if (message.type === 'companion.bim.index') {
+      return { ok: true, index: (await CompanionBimLibrary.index(message.refresh === true)).value };
+    }
+    if (message.type === 'companion.bim.clip') {
+      return { ok: true, clip: await CompanionBimLibrary.clip(message.id) };
+    }
     if (message.type === 'companion.asset') {
       const assetPath = message.path;
       if (!publicMotionAssets.has(assetPath)) throw new Error('Only bundled public motion data can be loaded.');

@@ -36,12 +36,24 @@
         <p id="status">Ready to connect.</p><p id="queue" class="fine"></p><p class="fine" id="visual-note">ASL accuracy is unreviewed.</p>
       </details>
       <details id="extra-options"><summary>重播已生成动作</summary><button id="replay" disabled>重播上一段输出</button></details>
-      <footer><span class="fine">ASL 原型 · v0.6.0</span><label class="position-label">面板位置 <select id="position"><option value="right">右侧</option><option value="left">左侧</option></select></label></footer>
+      <footer><span class="fine">ASL 原型 · v0.7.0</span><label class="position-label">面板位置 <select id="position"><option value="right">右侧</option><option value="left">左侧</option></select></label></footer>
     </div>
   </section>`;
   // Only the static template passes this policy; all remote text uses textContent.
   root.innerHTML = globalThis.trustedTypes ? trustedTypes.createPolicy('sign-companion-static', { createHTML: () => template }).createHTML('') : template;
   const $ = id => root.getElementById(id);
+  const bimMode = Boolean(globalThis.CompanionBimOrigin);
+  let bimIndex, bimKey = '', bimRequest = 0, bimStart = 0, bimEnd = 0;
+  if (bimMode) {
+    $('mode-help').textContent = '英文字幕 → BIM 动作库';
+    $('quick-guide').textContent = '开启英文 CC，再点击播放 BIM 动作。';
+    $('consent').checked = true;
+    $('consent').closest('label').hidden = true;
+    root.querySelector('.accuracy').textContent = '试播只覆盖指定字幕。其他内容请看 YouTube 原字幕。';
+    $('stop').textContent = '停止播放';
+    $('mode').textContent = 'BIM 动作库';
+    root.querySelector('footer .fine').textContent = 'BIM 动作库 · 试播';
+  }
   let mode = 'idle', sourceVideo, health = {}, open = false, expanded = false, videoId = '', removed = false;
   let clips = [], playingClip = false, lastOutput = null, avatarReady = false, motionSerial = 0, autoBuffer = false, serverBuffer = false, drained = false, queueState = null;
   let activeSource = 'visible-captions', captionSession = null, captionTimer, starting = false;
@@ -63,8 +75,16 @@
     const running = mode === 'live';
     const copy = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
     $('start').hidden = running; $('stop').hidden = !running;
+    if (bimMode) {
+      $('start').textContent = starting ? '正在启动…' : '播放 BIM 动作';
+      copy('availability', outputReady() ? `云端动作库 · ${bimIndex.ids.size} 个动作` : '正在连接云端动作库…');
+      copy('workflow-message', $('status').classList.contains('error') || running ? $('status').textContent
+        : hasCaptions() ? '点击播放 BIM 动作。' : '请先开启 YouTube 英文字幕（CC）。');
+      $('workflow-message').classList.toggle('error', $('status').classList.contains('error'));
+      return;
+    }
     $('start').textContent = starting ? '正在启动…' : '开始实时翻译';
-    copy('availability', outputReady() ? '手语模型已就绪 · 只读取字幕，不录制音频。' : '手语模型未就绪，请启动后端或检查扩展连接设置。');
+    copy('availability', outputReady() ? `${health.motionModel || '手语模型'} 已就绪 · 只读取英文字幕。` : '手语模型未就绪，请启动后端或检查扩展连接设置。');
     let message;
     if (!outputReady()) message = '先运行 Start-Companion.cmd；使用云端时，在扩展设置里填写后端地址和应用令牌。手语模型就绪后才能开始。';
     else if ($('status').classList.contains('error')) message = `处理失败：${$('status').textContent}`;
@@ -73,7 +93,7 @@
     else if (!hasCaptions()) message = '请开启视频英文 CC。没有英文字幕时无法开始，不会自动录音。';
     else if (running && autoBuffer) message = '正在生成当前字幕的动作，已暂时暂停视频；准备好后自动继续。';
     else if (running && timedMode) message = sourceVideo?.paused ? '已随视频暂停，后台继续准备后续字幕。' : '正在跟随视频播放，提前生成后续字幕的动作。';
-    else if (running) message = '正在读取当前 CC 并生成动作。整份字幕暂不可用，因此会有处理延迟。';
+    else if (running) message = captionText() ? '已读到屏幕字幕，正在分段处理。动作会稍后播放。' : '等待下一条屏幕字幕。请确认 YouTube 画面上能看到英文 CC。';
     else if (!$('consent').checked) message = '勾选同意处理字幕，再点击“开始实时翻译”。';
     else message = '点击开始。整份字幕可用时提前生成；否则读取屏幕上的 CC。';
     copy('workflow-message', message);
@@ -85,8 +105,14 @@
     const sources = { 'caption-file': 'YouTube caption file', 'player-response': 'YouTube player caption response', 'timed-captions': 'Timed YouTube captions', 'visible-captions': 'Visible YouTube CC' };
     const source = lastOutput?.inputSource || (mode === 'live' ? activeSource : captionTrack.state === 'ready' ? captionTrack.inputSource : 'visible-captions');
     const name = sources[source] || 'Unreported caption input';
+    if (bimMode) {
+      $('input-source').textContent = name;
+      $('processing-path').textContent = '字幕在浏览器中匹配 → 按编号下载 BIM 动作 → 3D 角色';
+      return;
+    }
     const poseProfile = lastOutput ? lastOutput.poseProfile : health.motionPoseProfile;
-    const renderer = `RoboSTAR${lastOutput?.retrievalUsed ? ' + sign-token hints' : lastOutput?.promptMode === 'official' ? ' (official prompt)' : ''} → ${poseProfile === 'experimental-inverse' ? 'experimental pose correction' : 'approximate joint mapping'} → Avatar`;
+    const model = lastOutput?.model || health.motionModel || (lastOutput?.promptMode ? "RoboSTAR" : "Sign model");
+    const renderer = `${model}${lastOutput?.retrievalUsed ? ' + sign-token hints' : lastOutput?.promptMode === 'official' ? ' (official prompt)' : ''} → ${poseProfile === 'experimental-inverse' ? 'experimental pose correction' : 'approximate joint mapping'} → Avatar`;
     $('input-source').textContent = `Input: ${name} · no audio capture`;
     $('processing-path').textContent = `Path${lastOutput ? ' (shown clip)' : mode === 'live' ? ' (active input)' : ' (after Start)'}: ${name} → ${renderer}`;
     const fallback = captionTrack.state === 'unavailable' ? captionTrack.error : '';
@@ -94,6 +120,10 @@
     $('source-reason').textContent = fallback ? `Full-caption fallback: ${fallback}. Reading visible CC only; no audio capture.` : '';
   }
   function showTrackState() {
+    if (bimMode) {
+      $('caption-track').textContent = captionTrack.state === 'ready' ? '使用 YouTube 字幕时间轴。' : '使用画面上可见的 YouTube CC。';
+      return;
+    }
     $('caption-track').textContent = captionTrack.state === 'ready'
       ? mode === 'live' && !timedMode ? 'Timed captions available. Stop and restart to preload signing.' : `${captionTrack.segments.length} timed segments loaded · ${timedMode ? 'generating up to 30s ahead' : 'prepares ahead after Start'}.`
       : captionTrack.state === 'loading' ? 'Loading full English captions…'
@@ -162,16 +192,28 @@
       if (captionBuffer.due(performance.now())) void flushCaptions();
     } catch (e) { void stopLive(e.message, { preserveMedia: true }); }
   }
-  function outputReady() { return Boolean(health.motionReady); }
+  function outputReady() { return bimMode ? Boolean(bimIndex?.ids.size) : Boolean(health.motionReady); }
   function updateStart() {
     $('start').disabled = starting || mode === 'live' || !$('consent').checked || !hasCaptions() || !outputReady();
     $('consent').disabled = mode === 'live' || starting;
-    $('visual-note').textContent = health.motionPoseProfile === 'experimental-inverse'
+    $('visual-note').textContent = bimMode ? '本试播只匹配动作库中指定的完整字幕。' : health.motionPoseProfile === 'experimental-inverse'
       ? 'Pose correction test. ASL meaning is unverified. Keep YouTube captions on.'
       : 'Live signing has processing delay and has not been reviewed by an ASL user. Keep YouTube captions on.';
     showInputPath(); updateWorkflow();
   }
   async function connect() {
+    if (bimMode) {
+      try {
+        bimIndex = CompanionBimLibrary.validateIndex((await rpc({ type: 'companion.bim.index', refresh: true })).index);
+        if (!outputReady()) throw new Error('云端动作库还没有可播放的 BIM 动作。');
+        $('connection').textContent = 'Cloudflare 已连接';
+        status('BIM 动作库已就绪。');
+      } catch (error) {
+        bimIndex = null; $('connection').textContent = '云端动作库不可用'; status(error.message, true);
+      }
+      updateStart();
+      return outputReady();
+    }
     try {
       ({ health } = await rpc({ type: 'companion.health' }));
       $('connection').textContent = 'Backend connected';
@@ -210,26 +252,35 @@
     const wasLive = mode === 'live'; mode = preserveMedia && lastOutput ? 'review' : 'idle';
     clearInterval(captionTimer); captionSession = null; captionBuffer.reset();
     timedMode = false; timelineEpoch++; timedPending.clear(); pumping = false; timelineReset = false;
-    if (wasLive) await rpc({ type: 'companion.stop' }).catch(() => {});
-    $('mode').textContent = preserveMedia && lastOutput ? 'Last generated clip' : 'ASL · experimental';
+    if (bimMode) { bimKey = ''; bimRequest++; }
+    else if (wasLive) await rpc({ type: 'companion.stop' }).catch(() => {});
+    $('mode').textContent = bimMode ? 'BIM 动作库' : preserveMedia && lastOutput ? 'Last generated clip' : 'ASL · experimental';
     clips = []; serverBuffer = false; queueState = null; $('queue').textContent = '';
     if (autoBuffer) { autoBuffer = false; void sourceVideo?.play().catch(() => {}); }
     if (!preserveMedia) clearMedia();
     $('replay').disabled = !lastOutput;
-    $('connection').textContent = Object.keys(health).length ? 'Backend connected' : 'Backend offline';
+    $('connection').textContent = bimMode ? (outputReady() ? 'Cloudflare 已连接' : '云端动作库不可用')
+      : Object.keys(health).length ? 'Backend connected' : 'Backend offline';
     status(message); showTrackState(); updateStart();
   }
   function playClip(clip, text) {
-    if (clip.format !== 'motion133') { void stopLive('The model returned no usable sign motion.', { preserveMedia: true }).then(() => status('Expected motion133 from the sign model; no placeholder was substituted.', true)); return; }
+    if (clip.format !== (bimMode ? 'landmarks-v1' : 'motion133')) { void stopLive('未取得可播放的动作。', { preserveMedia: true }); return; }
     lastOutput = clip; playingClip = true;
     showInputPath();
     setCaptionText('transcript', text, '这段动作没有附带文字。');
     motionSerial++; avatarMessage({ action: 'load', clip, serial: motionSerial, externalClock: Boolean(clip.timed), calibration: Boolean(clip.calibration) });
     if (mode === 'live' && sourceVideo?.paused && !autoBuffer && !sourceVideo.ended) avatarMessage({ action: 'pause' });
-    $('replay').disabled = timedMode && mode === 'live';
+    $('replay').disabled = (bimMode || timedMode) && mode === 'live';
   }
   async function playback(event) {
     if (mode !== 'live') return;
+    if (bimMode) {
+      if (event.type === 'seeking' || event.type === 'ended') {
+        bimKey = ''; bimRequest++; clearMedia();
+      }
+      if (event.type === 'seeked') syncBim();
+      return;
+    }
     if (sourceVideo.playbackRate !== 1) { await stopLive('Live mode supports 1× playback only. Change the video speed and restart.'); return; }
     const reset = event.type === 'seeking';
     if (timedMode) {
@@ -300,8 +351,43 @@
     }
     void pumpTimeline();
   }
+  function syncBim() {
+    if (mode !== 'live' || !sourceVideo || sourceVideo.seeking || sourceVideo.ended) return;
+    if (document.querySelector('#movie_player.ad-showing')) {
+      if (bimKey) { bimKey = ''; bimRequest++; clearMedia(); }
+      return;
+    }
+    const time = sourceVideo.currentTime;
+    const cue = CompanionCaptions.segmentAt(captionTrack.segments, time);
+    const text = captionTrack.state === 'ready' ? cue?.text || '' : captionText();
+    const normalized = CompanionBimLibrary.normalize(text);
+    const key = cue ? `${cue.cueId}:${normalized}` : normalized;
+    if (key !== bimKey) {
+      bimKey = key;
+      const request = ++bimRequest;
+      clearMedia();
+      showSourceCaption();
+      const item = bimIndex?.aliases.get(normalized);
+      if (!item) { status(text ? '这条字幕暂无对应动作，请看原字幕。' : '等待当前字幕。'); return; }
+      bimStart = cue?.sourceTime ?? time;
+      bimEnd = cue?.sourceEnd ?? 0;
+      status('正在下载 BIM 动作…');
+      void rpc({ type: 'companion.bim.clip', id: item.id }).then(({ clip }) => {
+        if (request !== bimRequest || mode !== 'live') return;
+        if (!clip) { status('这个动作暂时不可用，请看原字幕。'); return; }
+        playClip({ ...clip, timed: true }, text);
+        status('正在播放对应的 BIM 动作。');
+        syncBim();
+      }).catch(error => { if (request === bimRequest) status(error.message, true); });
+    }
+    if (lastOutput?.timed) {
+      const duration = (lastOutput.frames.length - 1) / lastOutput.fps;
+      const available = bimEnd ? Math.min(bimEnd - bimStart, duration) : duration;
+      if (available > 0) avatarMessage({ action: 'sync', progress: (time - bimStart) / available });
+    }
+  }
   let syncPaint = 0;
-  function syncFrame(now) { requestAnimationFrame(syncFrame); if (now - syncPaint >= 1000 / 30) { syncPaint = now; syncTimeline(); } }
+  function syncFrame(now) { requestAnimationFrame(syncFrame); if (now - syncPaint >= 1000 / 30) { syncPaint = now; if (bimMode) syncBim(); else syncTimeline(); } }
   requestAnimationFrame(syncFrame);
   function show() { removed = false; open = true; document.documentElement.append(host); bindVideo(); showSourceCaption(); videoId = new URL(location.href).searchParams.get('v') || ''; updateStart(); void connect(); }
   $('consent').onchange = updateStart;
@@ -312,11 +398,15 @@
     if (starting || mode === 'live' || !$('consent').checked) return;
     if (document.querySelector('#movie_player.ad-showing')) { status('Wait for the main video to start after the ad.'); return; }
     bindVideo(); if (!sourceVideo || !hasCaptions()) { status('Enable English YouTube CC, then start caption translation.'); return; }
-    if (sourceVideo.playbackRate !== 1) { status('Set YouTube playback speed to 1× first.'); return; }
+    if (!bimMode && sourceVideo.playbackRate !== 1) { status('Set YouTube playback speed to 1× first.'); return; }
     starting = true; $('start').disabled = true; updateWorkflow();
     try {
       const connected = await connect();
       if (removed || !connected || !outputReady() || !hasCaptions() || !$('consent').checked) return;
+      if (bimMode) {
+        clearMedia(); mode = 'live'; bimKey = ''; bimRequest++;
+        status('正在匹配当前字幕。'); syncBim(); return;
+      }
       captionBuffer.reset(); captionSession = null;
       timedMode = captionTrack.state === 'ready';
       activeSource = timedMode ? captionTrack.inputSource : 'visible-captions';
@@ -335,11 +425,11 @@
     finally { starting = false; updateStart(); upgradeToTimed(); }
   };
   $('stop').onclick = () => stopLive('Stopped. No new input is being sent. You can replay the last generated clip.', { preserveMedia: true });
-  $('replay').onclick = () => { if (lastOutput?.format === 'motion133') { playingClip = true; avatarMessage({ action: 'replay' }); } };
+  $('replay').onclick = () => { if (lastOutput) { playingClip = true; avatarMessage({ action: 'replay' }); } };
   window.addEventListener('message', event => {
     if (event.source !== $('avatar').contentWindow || event.origin !== new URL(avatarUrl).origin || event.data?.type !== 'companion.avatar') return;
-    if (event.data.ready) { avatarReady = true; if (lastOutput?.format === 'motion133') avatarMessage({ action: 'load', clip: lastOutput, serial: motionSerial, externalClock: Boolean(lastOutput.timed && timedMode), calibration: Boolean(lastOutput.calibration) }); }
-    if (event.data.ended === motionSerial && playingClip && !timedMode) nextClip();
+    if (event.data.ready) { avatarReady = true; if (lastOutput) avatarMessage({ action: 'load', clip: lastOutput, serial: motionSerial, externalClock: Boolean(lastOutput.timed && (bimMode || timedMode)), calibration: Boolean(lastOutput.calibration) }); }
+    if (!bimMode && event.data.ended === motionSerial && playingClip && !timedMode) nextClip();
     if (event.data.error) {
       const message = String(event.data.error).startsWith('Hand calibration is missing.')
         ? 'Hand calibration is missing. Update the backend and extension, restart the model, then reload YouTube.'
@@ -349,7 +439,7 @@
   });
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === 'companion.open') { if (!open) show(); else void connect(); respond({ ok: true }); }
-    if (message.type !== 'companion.update' || mode !== 'live') return;
+    if (bimMode || message.type !== 'companion.update' || mode !== 'live') return;
     if (message.queue) { queueState = message.queue; serverBuffer = Boolean(message.buffer); drained = Boolean(message.drained); showQueue(); }
     if (message.error) {
       void stopLive(message.error, { preserveMedia: true }).then(() => status(message.error, true)); return;

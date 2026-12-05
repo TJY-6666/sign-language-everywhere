@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Meet BIM · 课堂字幕伴看",
+  "version": "1.0.0",
+  "description": "Read visible Google Meet captions and show local BIM keyword signs.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "meet.js"
+      ]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "avatar/index.html",
+        "avatar/*.js",
+        "avatar/*.css",
+        "avatar/vendor/*",
+        "avatar/assets/*",
+        "library/index.json",
+        "library/clips/*.json"
+      ],
+      "matches": [
+        "https://meet.google.com/*"
+      ]
+    }
+  ]
+}

@@ -202,6 +202,13 @@ export function createApp({ env = process.env, fetchImpl = fetch, transcriber = 
         res.end(); return;
       }
       const url = new URL(req.url, 'http://localhost');
+      const classroomLocal = env.CLASSROOM_LOCAL === '1' && host === '127.0.0.1'
+        && req.headers.host === `127.0.0.1:${port}`;
+      if (classroomLocal && ['GET', 'HEAD'].includes(req.method)
+          && /^\/classroom-assets\/(index|clips\/[a-f0-9]{64})\.json$/.test(url.pathname)) {
+        await sendFile(req, res, path.join(rootDir, 'assets/bim', url.pathname.slice('/classroom-assets/'.length)), 'application/json');
+        return;
+      }
       if (['GET', 'HEAD'].includes(req.method) && url.pathname.startsWith('/avatar/')) {
         const folder = path.resolve(rootDir, 'extension/avatar');
         let decoded; try { decoded = decodeURIComponent(url.pathname.slice('/avatar/'.length)); } catch { throw new ApiError(400, 'Invalid path.'); }
@@ -209,19 +216,21 @@ export function createApp({ env = process.env, fetchImpl = fetch, transcriber = 
         if (!filename.startsWith(folder + path.sep) || decoded.includes('\\') || !TYPES[path.extname(filename)]) throw new ApiError(404, 'Not found.');
         await sendFile(req, res, filename, TYPES[path.extname(filename)]); return;
       }
-      if (['GET', 'HEAD'].includes(req.method) && ['/extension/content.js', '/extension/captions.js'].includes(url.pathname)) {
+      if (['GET', 'HEAD'].includes(req.method) && ['/extension/content.js', '/extension/captions.js', '/extension/bim-library.js'].includes(url.pathname)) {
         await sendFile(req, res, path.join(rootDir, url.pathname.slice(1)), TYPES['.js']); return;
       }
       if (req.method === 'GET' && url.pathname === '/api/health') {
-        json(res, 200, { ok: true, signapseConfigured: configured, generationEnabled, transcriptionReady: Boolean(transcriber?.ready), motionConfigured: env.ENABLE_MOTION === '1', motionReady: Boolean(motionGenerator?.ready), motionPoseProfile: motionGenerator?.poseProfile ?? null, motionStatus: motionGenerator?.ready ? 'Ready · experimental motion133' : motionGenerator?.error || 'Motion model is not configured.', framegenConfigured: env.ENABLE_FRAMEGEN === '1', framegenReady: Boolean(motionGenerator?.ready && frameGenerator?.ready), framegenStatus: frameGenerator?.error || (frameGenerator?.ready ? 'Ready · AI visuals, gestures unverified' : 'AI video is not configured.'), authenticatedRequestsRequired: true, generationCount, maxGenerations, lastProviderError }); return;
+        json(res, 200, { ok: true, signapseConfigured: configured, generationEnabled, transcriptionReady: Boolean(transcriber?.ready), motionConfigured: env.ENABLE_MOTION === '1', motionReady: Boolean(motionGenerator?.ready), motionModel: motionGenerator?.model ?? null, motionPoseProfile: motionGenerator?.poseProfile ?? null, motionStatus: motionGenerator?.ready ? 'Ready · experimental motion133' : motionGenerator?.error || 'Motion model is not configured.', framegenConfigured: env.ENABLE_FRAMEGEN === '1', framegenReady: Boolean(motionGenerator?.ready && frameGenerator?.ready), framegenStatus: frameGenerator?.error || (frameGenerator?.ready ? 'Ready · AI visuals, gestures unverified' : 'AI video is not configured.'), authenticatedRequestsRequired: true, generationCount, maxGenerations, lastProviderError }); return;
       }
       if (req.method === 'GET' && url.pathname === '/api/sample') {
         let available = false;
         try { available = (await stat(path.join(rootDir, 'output/signapse/asl-test.mp4'))).isFile(); } catch {}
         json(res, 200, { url: '/media/sample.mp4', text: SAMPLE_TEXT, prerecorded: true, available, language: 'ASL', accuracy: 'Experimental output; not reviewed by an ASL signer.' }); return;
       }
-      if (req.method === 'POST' && ['/api/sign', '/api/motion', '/api/framegen', '/api/transcribe'].includes(url.pathname)) {
-        if (!authenticated(req, token)) throw new ApiError(401, 'A valid app token is required.');
+      if (req.method === 'POST' && ['/api/sign', '/api/motion', '/api/framegen', '/api/transcribe', '/api/classroom-transcribe'].includes(url.pathname)) {
+        if (url.pathname === '/api/classroom-transcribe') {
+          if (!classroomLocal || origin !== `http://127.0.0.1:${port}`) throw new ApiError(403, 'Open the local classroom page.');
+        } else if (!authenticated(req, token)) throw new ApiError(401, 'A valid app token is required.');
         const type = (req.headers['content-type'] || '').split(';')[0].trim();
         if (['/api/sign', '/api/motion', '/api/framegen'].includes(url.pathname)) {
           if (type !== 'application/json') throw new ApiError(415, 'Send JSON text.');
@@ -278,7 +287,9 @@ export function createApp({ env = process.env, fetchImpl = fetch, transcriber = 
         try {
           const audio = await body(req, 5 * 1024 * 1024);
           if (!audio.length) throw new ApiError(400, 'Audio is empty.');
-          const result = await transcriber.transcribe(audio, type);
+          const language = url.pathname === '/api/classroom-transcribe' ? (url.searchParams.get('lang') ?? 'en') : 'en';
+          if (!['en', 'ms'].includes(language)) throw new ApiError(400, 'Choose English or Bahasa Melayu.');
+          const result = await transcriber.transcribe(audio, type, language);
           json(res, 200, { text: result.text, seconds: result.seconds });
         } finally { transcribing = false; }
         return;

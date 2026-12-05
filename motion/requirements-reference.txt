@@ -1,0 +1,2 @@
+# Optional CPU reference check; install into the existing motion environment.
+smplx==0.1.28

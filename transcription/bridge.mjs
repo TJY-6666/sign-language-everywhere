@@ -49,7 +49,7 @@ export function createTranscriber({ env = process.env } = {}) {
   return {
     get ready() { return ready && !closed; },
     get error() { return error; },
-    async transcribe(buffer, mime) {
+    async transcribe(buffer, mime, language = 'en') {
       if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > 5 * 1024 * 1024) throw new Error('Audio must be between 1 byte and 5 MiB');
       if (!mimes.has(String(mime).split(';')[0].trim().toLowerCase())) throw new Error('Unsupported audio type');
       if (!ready || closed) throw new Error(error || 'Speech model is not ready');
@@ -58,7 +58,7 @@ export function createTranscriber({ env = process.env } = {}) {
         const id = ++serial;
         const timer = setTimeout(() => { fail('Speech recognition timed out; restart the backend'); stopWorker(); }, 90_000);
         pending = { id, resolve: resolveTask, reject, timer };
-        child.stdin.write(JSON.stringify({ id, mime, audio: buffer.toString('base64') }) + '\n');
+        child.stdin.write(JSON.stringify({ id, mime, language, audio: buffer.toString('base64') }) + '\n');
       });
     },
     close() { closed = true; fail('Speech worker stopped'); stopWorker(); },

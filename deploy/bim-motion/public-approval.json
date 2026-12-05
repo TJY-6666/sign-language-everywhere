@@ -1,0 +1,35 @@
+{
+  "mysign_revision": "976b74b047620a681a185fad334fe41359a6f932",
+  "entries": [
+    {
+      "id": "mysign-above",
+      "label": "Above",
+      "aliases": ["above"],
+      "dataset": "mysign",
+      "recording": "Signer001/Above.fbx",
+      "fbx": "models/bim-library/sources/mysign/Signer001/Above.fbx",
+      "clip": "models/bim-library/mysign/above.json",
+      "sha256": "d91d6cdaa37d73382bcaafb37f3e3262463a60c9527aeca309874a93f874e74f"
+    },
+    {
+      "id": "mysign-below",
+      "label": "Below",
+      "aliases": ["below"],
+      "dataset": "mysign",
+      "recording": "Signer001/Below.fbx",
+      "fbx": "models/bim-library/sources/mysign/Signer001/Below.fbx",
+      "clip": "models/bim-library/mysign/below.json",
+      "sha256": "b8fbdfcf8e8524db4560c3cb2b3bf9b4984b3b6a5aceb0f7acdc36245e97b031"
+    },
+    {
+      "id": "mysign-one",
+      "label": "One",
+      "aliases": ["one"],
+      "dataset": "mysign",
+      "recording": "Signer001/One.fbx",
+      "fbx": "models/bim-library/sources/mysign/Signer001/One.fbx",
+      "clip": "models/bim-library/mysign/one.json",
+      "sha256": "50dcb63e0dd25c2a1fc2622d142ca7adbbc835040cc6a3dd34cb5d3320af2789"
+    }
+  ]
+}

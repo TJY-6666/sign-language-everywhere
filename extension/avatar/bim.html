@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" data-bim>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BIM avatar</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="view">
+    <canvas aria-label="3D signing avatar and close-ups of both hands" role="img"></canvas>
+    <button id="hand-detail" type="button" aria-pressed="true" aria-controls="hand-labels">Hand close-ups</button>
+    <div id="hand-labels"><span>Avatar’s right hand</span><span>Avatar’s left hand</span></div>
+  </div>
+  <p id="label">Loading avatar…</p>
+  <script type="module" src="renderer.js"></script>
+</body>
+</html>

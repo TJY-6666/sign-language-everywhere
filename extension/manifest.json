@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube Sign Companion — Prototype",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Experimental English YouTube captions to an ASL Avatar, with timestamped preparation and processing delay.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "storage", "tabCapture", "offscreen"],
@@ -12,6 +12,6 @@
   "web_accessible_resources": [{ "resources": ["avatar/*.html", "avatar/*.js", "avatar/*.css", "avatar/assets/*.glb", "avatar/vendor/*.js", "avatar/vendor/loaders/*.js", "avatar/vendor/utils/*.js"], "matches": ["https://www.youtube.com/*"] }],
   "content_scripts": [
     { "matches": ["https://www.youtube.com/*"], "js": ["caption-page.js"], "world": "MAIN", "run_at": "document_start" },
-    { "matches": ["https://www.youtube.com/*"], "js": ["captions.js", "content.js"] }
+    { "matches": ["https://www.youtube.com/*"], "js": ["captions.js", "bim-origin.js", "bim-library.js", "content.js"] }
   ]
 }

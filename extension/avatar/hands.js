@@ -64,8 +64,14 @@ export function createHand({ model, name, side, wrist, joints, material, layer }
     return target.premultiply(control.parentFrameInverse).multiply(control.restFrame).normalize();
   }
   const bounds = new T.Box3(), landmarks = mesh.skeleton.bones;
-  return { mesh, bones: mesh.skeleton.bones, tips, controls, alignment, bounds,
-    applyLandmarks(points) {
+  const fingertips = Object.fromEntries(Object.keys(trackingIndices).map(finger => [
+    trackingIndices[finger] + 3, nodes.get(`${fingers[finger]}-tip`),
+  ]));
+  const landmarkBones = [root];
+  for (const control of controls) landmarkBones[control.trackingIndex] = control.bone;
+  Object.assign(landmarkBones, fingertips);
+  return { mesh, bones: mesh.skeleton.bones, tips, fingertips, landmarkBones, controls, alignment, bounds,
+    applyLandmarks(points, weight = 1) {
       mesh.visible = true;
       if (!points) {
         wrist.quaternion.identity();
@@ -85,6 +91,11 @@ export function createHand({ model, name, side, wrist, joints, material, layer }
         const desired = directionFrame(control.finger === 'Thumb' ? alongNow : acrossNow, observed[index + 1].clone().sub(observed[index])).multiply(control.trackingBindInverse).multiply(control.trackingBindWorld);
         control.bone.quaternion.copy(control.bone.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(desired));
         control.bone.updateWorldMatrix(true, true);
+      }
+      if (weight < 1) {
+        wrist.quaternion.slerp(new T.Quaternion(), 1 - weight);
+        for (const control of controls) control.bone.quaternion.slerp(control.rest, 1 - weight);
+        wrist.updateWorldMatrix(true, true);
       }
     },
     applyPose(a, b = a, mix = 0) {

@@ -18,3 +18,6 @@ deploy/models/
 
 !.env.caption.example
 deploy/gpu-settings.env
+
+.wrangler/
+.venv*/

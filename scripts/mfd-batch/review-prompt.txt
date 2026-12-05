@@ -1,0 +1,23 @@
+Use the attached numbered source/avatar pairs only. Do not call tools or delegate. Compare the full clip, including starting and ending poses, timing, hands, face, and both arms. Return a Chinese finding with frames or seconds and the JSON decision accept, repair, or hold. Accept only when there is no material discrepancy or unresolved evidence about the sign. Ignore the idle pose of hands outside the original camera frame.
+
+Use the following fixes when supported by the source:
+- A hand near the head must follow the right anatomical region. Distinguish cheek, chin, temple, forehead and crown. Compare the nonmoving hand and both hands' relative heights. If the head moves, add the head track before adding a target that follows the head.
+- Check when hands meet, stay together, and release. Use an other-hand anchor only within an evidenced contact or close approach. Keep correct fingertips or knuckles together without driving wrists or forearms through each other. If depth is ambiguous describe the approach and leave clearance.
+- Check for hidden forearm or hand mesh when crossing the torso. Give front-depth constraints and preserve a forward elbow bend. Avoid fixing a hand's projected position with an elbow that moves through the torso.
+- For two wrists held apart, compare both wrist offsets from the body center. Correct the side that collapsed toward the center, or give both sides separate targets. Preserve asymmetry, hanging fingers, palm direction and rhythm where present in the source.
+- Check whether a palm faces the wrong way or the finger shape changes. Only reuse a hand sample from a matching form visible elsewhere in the same clip. Use a palm rotation for a clear orientation error and fade it in and out.
+- If the source holds both open palms close and upright facing each other, then turns them forward while spreading, check both phases and every frame of the turn. Report a hand that turns down or back even if the final open pose matches. Respect intentional timing differences in the source.
+
+Repair guide fields:
+- armScale: upper and lower arm multipliers in [.85,1.25]. Use [] to keep the current lengths.
+- left/right: [frame,weight,elbowX,elbowY,wristX,wristY]. Shoulder midpoint is (0,.03), X increases toward the signer's left, Y upward, shoulder width .45. Use several keys and fade the weights to zero at transitions.
+- left_front/right_front: [frame,minimumElbowZ,minimumWristZ]. Positive Z is toward the camera. A crossing forearm in front of the chest generally needs Z near .18 or higher. Apply only to the affected span.
+- head: [frame,pitch,roll,yaw,browFurrow,eyesClosed] in radians except the last two values (0–1). Negative yaw turns toward the viewer's left. Include the return to neutral.
+- mouth: [frame,lipPurse,mouthFrown], strengths 0–1. Use only when the visible expression contributes to the sign and include the return to neutral.
+- left_hand/right_hand: [startFrame,endFrame,referenceFrame] to hold a matching finger shape while keeping the frame's palm orientation.
+- left_palm/right_palm: [frame,xDegrees,yDegrees,zDegrees] world rotation deltas, with zero keys on both sides.
+- left_spread/right_spread: [startFade,fullyOn,fullyOff,endFade,digit,degrees] for visibly wider or narrower hand openings. Digit 0=thumb, 1=index, 2=middle, 3=ring, 4=pinky. Negative degrees fan toward the thumb, positive toward the pinky. For example, to widen the thumb/index gap apply a negative thumb rotation and a positive index rotation. Keep the finger's internal bend. Use small corrections.
+- targets: objects with frames [startFade,fullyOn,fullyOff,endFade], side (left/right), marker (wrist/palm/index/middle/knuckle), anchor (body/crown/forehead/temple/cheek/chin/other_palm/other_knuckle/other_wrist/other_forearm), offset [dx,dy,dz] in the same units as shoulder width. A body target is relative to the shoulder midpoint and is useful for keeping bilateral spacing. Facial and other-hand anchors move with the rig. Offset by small amounts for near-contact; do not impose contact where the original does not show it. Use at most one target per side at any frame. Use different intervals/anchors for distinct phases.
+- targets also take elbow [x,y,z] relative to the shoulder midpoint, or [] to retain the bend. For low wrists with elbows tucked, explicitly guide the elbow down and close to its own side. Keep the elbow visible and compare it to the original after replay.
+
+Use absolute frame numbers and empty arrays for unused guide fields. Prefer a targeted guide over a broad rewrite. Return hold when the decisive motion cannot be inferred or a supported fix is unavailable.

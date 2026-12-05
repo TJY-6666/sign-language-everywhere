@@ -5,6 +5,7 @@ import * as T from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { createHand } from './hands.js';
 import { JOINTS, ARM_SIDES, sourceBodyAxis } from './motion.js';
+import { applyLandmarkPose } from './landmarks.js';
 
 async function build(side = -1) {
   const data = await readFile(new URL(`./assets/${side > 0 ? 'left' : 'right'}.glb`, import.meta.url));
@@ -18,6 +19,64 @@ function curlFrame(value = 1) {
   for (const name of JOINTS) if (/_(Index|Middle|Ring|Pinky)[123]$/.test(name)) frame[JOINTS.indexOf(name) * 3 + 2] = name.startsWith('L_') ? -value : value;
   return frame;
 }
+
+test('contact reaches a real rig fingertip and releases without changing arm length', async () => {
+  const hands = await Promise.all([build(1), build(-1)]);
+  const body = new T.Group(), joints = new Map();
+  const observed = [];
+  const prefixes = ['thumb', 'index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'];
+  for (const [index, hand] of hands.entries()) {
+    const byName = new Map(hand.bones.map(bone => [bone.name, bone]));
+    const names = ['wrist', ...prefixes.flatMap(prefix => (prefix === 'thumb'
+      ? ['metacarpal', 'phalanx-proximal', 'phalanx-distal', 'tip']
+      : ['phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip']).map(suffix => `${prefix}-${suffix}`))];
+    hand.wrist.rotation.z = index ? -Math.PI / 2 : Math.PI / 2;
+    observed.push(names.map(name => byName.get(name).getWorldPosition(new T.Vector3()).toArray()));
+    const side = index ? -1 : 1;
+    const shoulder = new T.Group(), elbow = new T.Group();
+    body.add(shoulder); shoulder.add(elbow); elbow.add(hand.wrist);
+    shoulder.position.x = side * .225;
+    elbow.position.x = side * .28;
+    hand.wrist.position.x = side * .25;
+    joints.set(`${hand.name}_Shoulder`, shoulder);
+    joints.set(`${hand.name}_Elbow`, elbow);
+    joints.set(`${hand.name}_Wrist`, hand.wrist);
+  }
+  const frame = { pose: [[.225, 0, 0], [-.225, 0, 0], [.23, -.24, .14], [-.23, -.24, .14], [.11, -.1, .29], [-.11, -.1, .29]], left: observed[0], right: observed[1] };
+  const contact = { left: 8, right: 20, weight: 1 };
+  const tip = (index) => hands[index].fingertips[index ? 20 : 8].getWorldPosition(new T.Vector3());
+  applyLandmarkPose(joints, hands, frame);
+  const anchor = tip(0), initialGap = anchor.distanceTo(tip(1));
+  assert.ok(initialGap > .1);
+  assert.equal(applyLandmarkPose(joints, hands, { ...frame, contact }), true);
+  assert.ok(tip(0).distanceTo(tip(1)) < 1e-6);
+  assert.ok(tip(0).distanceTo(anchor) < 1e-6);
+  assert.equal(joints.get('R_Elbow').position.length(), .28);
+  assert.equal(joints.get('R_Wrist').position.length(), .25);
+  applyLandmarkPose(joints, hands, frame);
+  assert.ok(Math.abs(tip(0).distanceTo(tip(1)) - initialGap) < 1e-6);
+
+  const head = new T.Group(); body.add(head); head.position.y = .22;
+  joints.set('Head', head);
+  for (const [handIndex, side, sign] of [[0, 'left', 1], [1, 'right', -1]]) {
+    const thumb = hands[handIndex].landmarkBones[2];
+    assert.equal(thumb.name, 'thumb-phalanx-proximal');
+    for (const pitch of [0, .35]) {
+      head.rotation.set(pitch, -.15, .06);
+      const cheek = head.localToWorld(new T.Vector3(sign * .108, .061, .086));
+      const shy = { ...frame, cheekContact: { side, point: 2, weight: 1 } };
+      assert.equal(applyLandmarkPose(joints, hands, shy), true);
+      assert.ok(thumb.getWorldPosition(new T.Vector3()).distanceTo(cheek) < 1e-6);
+      const besideNose = head.localToWorld(new T.Vector3(sign * .042, .080, .170));
+      assert.equal(applyLandmarkPose(joints, hands, { ...shy, cheekContact: { ...shy.cheekContact, nearNose: 1 } }), true);
+      assert.ok(hands[handIndex].fingertips[8].getWorldPosition(new T.Vector3()).distanceTo(besideNose) < 1e-6);
+      applyLandmarkPose(joints, hands, frame);
+      assert.ok(thumb.getWorldPosition(new T.Vector3()).distanceTo(cheek) > .05);
+    }
+  }
+  joints.get('L_Shoulder').position.x += 2;
+  assert.equal(applyLandmarkPose(joints, hands, { ...frame, contact }), false);
+});
 
 test('captured hand landmarks retain palm orientation and all finger segment directions on both hands', async () => {
   for (const side of [-1, 1]) {
