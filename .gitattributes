@@ -3,3 +3,4 @@
 *.glb -text
 *.zip -text
 *.mp4 -text
+assets/bim-sentence/clips/*.json -text whitespace=cr-at-eol

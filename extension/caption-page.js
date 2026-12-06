@@ -1,12 +1,16 @@
-// MAIN world: read only the current video's English captions. No app tokens enter this world.
+// MAIN world: read supported captions for the current video. No app tokens enter this world.
 (() => {
   if (window.__companionCaptionBridge) return;
   window.__companionCaptionBridge = true;
   let controller, cached;
+  function captionLanguage(url) {
+    return (url.searchParams.get('tlang') || url.searchParams.get('lang') || '').toLowerCase();
+  }
+  function trackLanguage(language) { return /^(?:en|ms)(?:-|$)/i.test(language); }
   function captionUrl(value) {
     try {
       const url = new URL(typeof value === 'string' ? value : value?.url, location.href);
-      return url.origin === location.origin && url.pathname === '/api/timedtext' && url.searchParams.get('v') === new URL(location.href).searchParams.get('v') && /^en(?:-|$)/i.test(url.searchParams.get('tlang') || url.searchParams.get('lang') || '') ? url : null;
+      return url.origin === location.origin && url.pathname === '/api/timedtext' && url.searchParams.get('v') === new URL(location.href).searchParams.get('v') ? url : null;
     } catch { return null; }
   }
   function parseCaptions(body) {
@@ -26,9 +30,23 @@
   }
   function received(url, body) {
     try {
-      const cues = parseCaptions(body); if (!cues.length || cues.length > 30000) return;
       const videoId = url.searchParams.get('v'); if (videoId !== new URL(location.href).searchParams.get('v')) return;
-      cached = { videoId, cues, inputSource: 'player-response' };
+      const language = captionLanguage(url);
+      const trackKey = [language, url.searchParams.get('kind') ?? '', url.searchParams.get('name') ?? ''].join(':');
+      if (!trackLanguage(language)) {
+        cached = null;
+        window.postMessage({ type: 'companion.captions.empty', videoId, language, trackKey, unsupported: true }, location.origin);
+        return;
+      }
+      const cues = parseCaptions(body);
+      if (!cues.length) {
+        if (cached?.videoId === videoId && cached.trackKey === trackKey) return;
+        cached = null;
+        window.postMessage({ type: 'companion.captions.empty', videoId, language, trackKey }, location.origin);
+        return;
+      }
+      if (cues.length > 30000) return;
+      cached = { videoId, language, trackKey, cues, inputSource: 'player-response' };
       window.postMessage({ type: 'companion.captions.available', ...cached }, location.origin);
     } catch { /* A failed/native empty response remains unavailable, never a fabricated transcript. */ }
   }
@@ -36,7 +54,10 @@
   const nativeFetch = window.fetch;
   if (nativeFetch) window.fetch = async function(...args) {
     const response = await nativeFetch.apply(this, args), url = captionUrl(args[0]);
-    if (url && response.ok) void response.clone().text().then(body => received(url, body)).catch(() => {});
+    if (url && response.ok) {
+      if (!trackLanguage(captionLanguage(url))) received(url, '');
+      else void response.clone().text().then(body => received(url, body)).catch(() => {});
+    }
     return response;
   };
   if (window.XMLHttpRequest) {
@@ -44,7 +65,9 @@
     XMLHttpRequest.prototype.open = function(method, address, ...rest) {
       const url = captionUrl(address);
       if (url) this.addEventListener('load', () => {
-        if (this.status === 200 && (!this.responseType || this.responseType === 'text')) received(url, this.responseText);
+        if (this.status !== 200) return;
+        if (!trackLanguage(captionLanguage(url))) received(url, '');
+        else if (!this.responseType || this.responseType === 'text') received(url, this.responseText);
       }, { once: true });
       return nativeOpen.call(this, method, address, ...rest);
     };
@@ -56,7 +79,11 @@
     controller?.abort(); const active = controller = new AbortController();
     const reply = value => { if (!active.signal.aborted) window.postMessage({ type: 'companion.captions.result', id: request.id, videoId: request.videoId, ...value }, location.origin); };
     try {
-      if (cached?.videoId === request.videoId) { reply({ cues: cached.cues, language: 'en', inputSource: cached.inputSource }); return; }
+      if (cached?.videoId === request.videoId && (request.observeOnly || /^en(?:-|$)/i.test(cached.language))) {
+        reply(cached);
+        return;
+      }
+      if (request.observeOnly) return;
       let player;
       for (let attempt = 0; attempt < 20; attempt++) {
         if (active.signal.aborted) return;

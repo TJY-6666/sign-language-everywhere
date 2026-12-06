@@ -5,6 +5,8 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
+import { BimReviewError } from './bim-review.mjs';
+import { findBimSentenceWord, makeBimSentence } from './bim-sentence.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN_URL = 'https://token.api.production.signapsesolutions.com/token';
@@ -91,7 +93,7 @@ async function sendFile(req, res, filename, contentType) {
   stream.pipe(res);
 }
 
-export function createApp({ env = process.env, fetchImpl = fetch, transcriber = null, motionGenerator = null, frameGenerator = null, rootDir = ROOT, onDiagnostic = () => {} } = {}) {
+export function createApp({ env = process.env, fetchImpl = fetch, transcriber = null, motionGenerator = null, frameGenerator = null, bimReview = null, bimSentence = makeBimSentence, rootDir = ROOT, onDiagnostic = () => {} } = {}) {
   const port = Number(env.PORT || 4318);
   const host = env.HOST || '127.0.0.1';
   const publicOrigin = env.PUBLIC_ORIGIN || '';
@@ -202,8 +204,62 @@ export function createApp({ env = process.env, fetchImpl = fetch, transcriber = 
         res.end(); return;
       }
       const url = new URL(req.url, 'http://localhost');
+      if (bimReview && url.pathname === '/api/bim/sentence') {
+        const local = `127.0.0.1:${server.address().port}`;
+        const lookupOrigin = origin === `http://${local}` || /^chrome-extension:\/\/[a-p]{32}$/.test(origin ?? '');
+        if (host !== '127.0.0.1' || req.headers.host !== local || !lookupOrigin) throw new ApiError(403, 'Use the local BIM page or browser companion.');
+        if (req.method !== 'POST') throw new ApiError(405, 'Send a sentence.');
+        if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new ApiError(415, 'Send a JSON request.');
+        const bytes = await body(req, 4096);
+        let text, word, caption;
+        try { ({ text, word, caption } = JSON.parse(bytes)); } catch { throw new ApiError(400, 'Enter a sentence.'); }
+        if (typeof text !== 'string' || !text.trim() || text.length > 300) throw new ApiError(400, 'Use a sentence of up to 300 characters.');
+        const controller = new AbortController();
+        res.once('close', () => controller.abort());
+        let result;
+        try { result = word === true ? await findBimSentenceWord(text) : await bimSentence(text, { signal: controller.signal, caption: caption === true }); }
+        catch { throw new ApiError(503, 'Couldn’t prepare the sentence preview. Try again.'); }
+        if (!controller.signal.aborted) return json(res, 200, result);
+        return;
+      }
+      if (bimReview && url.pathname.startsWith('/api/bim/')) {
+        const localHost = `127.0.0.1:${server.address().port}`;
+        if (host !== '127.0.0.1' || req.headers.host !== localHost) throw new ApiError(403, 'Open the local BIM page.');
+        const route = url.pathname.slice('/api/bim/'.length);
+        try {
+          if (req.method === 'GET') {
+            if (route === 'reviews') return json(res, 200, await bimReview.queue());
+            if (route === 'review-status') return json(res, 200, await bimReview.status());
+            if (route === 'lookup-data') return json(res, 200, await bimReview.lookupData());
+            if (route === 'published') return json(res, 200, await bimReview.published());
+            const hash = /^published\/([a-f0-9]{64})\.json$/.exec(route)?.[1];
+            if (hash) {
+              const bytes = await bimReview.publishedMotion(hash);
+              res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+              return res.end(bytes);
+            }
+          }
+          if (req.method !== 'POST' || !['reviews', 'report'].includes(route)) throw new ApiError(404, 'This BIM request is unavailable.');
+          if (origin !== `http://${localHost}`) throw new ApiError(403, 'Open the local BIM page.');
+          if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new ApiError(415, 'Send a JSON request.');
+          const bytes = await body(req, 16384);
+          let value;
+          try { value = JSON.parse(bytes); } catch { throw new ApiError(400, 'Enter a valid request.'); }
+          const result = route === 'report' ? await bimReview.report(value) : await bimReview.decide(value, req.headers.authorization);
+          return json(res, 200, result);
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          if (error instanceof BimReviewError) throw new ApiError(error.status, error.message);
+          throw new ApiError(502, 'Couldn’t access the BIM records or motion index.');
+        }
+      }
       const classroomLocal = env.CLASSROOM_LOCAL === '1' && host === '127.0.0.1'
         && req.headers.host === `127.0.0.1:${port}`;
+      if (classroomLocal && ['GET', 'HEAD'].includes(req.method) && url.pathname === '/downloads/bim-sign-lookup.zip') {
+        res.setHeader('Content-Disposition', 'attachment; filename="bim-sign-lookup.zip"');
+        await sendFile(req, res, path.join(rootDir, 'output', 'youtube-bim-cloud-extension.zip'), 'application/zip');
+        return;
+      }
       if (classroomLocal && ['GET', 'HEAD'].includes(req.method)
           && /^\/classroom-assets\/(index|clips\/[a-f0-9]{64})\.json$/.test(url.pathname)) {
         await sendFile(req, res, path.join(rootDir, 'assets/bim', url.pathname.slice('/classroom-assets/'.length)), 'application/json');

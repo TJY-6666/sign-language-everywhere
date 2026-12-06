@@ -1,5 +1,6 @@
 importScripts('connection.js');
 importScripts('bim-origin.js', 'bim-library.js');
+importScripts('bim-highlight.js');
 let activeTabId = null;
 let captureId = null, revision = 0;
 const publicMotionAssets = new Set(['avatar/phrases/library.json', 'avatar/demo/timeline.json',
@@ -23,6 +24,8 @@ async function stopCapture() {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.target === 'offscreen') return;
   (async () => {
+    const youtube = sender.tab?.url?.startsWith('https://www.youtube.com/watch?');
+    const meet = /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(?:[/?#]|$)/.test(sender.tab?.url ?? '');
     if (message.type === 'companion.offscreen') {
       if (sender.tab) return;
       if (!captureId || message.captureId !== captureId || message.revision !== revision) return { ok: true };
@@ -32,13 +35,31 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (captureId === expectedCapture && revision === expectedRevision) await tellTab({ type: 'companion.update', ...payload }, target);
       return { ok: true };
     }
-    if (!sender.tab || !sender.tab.url?.startsWith('https://www.youtube.com/watch?')) throw new Error('Use a normal YouTube watch page.');
-    if (message.type === 'companion.bim.index') {
-      return { ok: true, index: (await CompanionBimLibrary.index(message.refresh === true)).value };
+    if (message.type === 'companion.bim.sentence' && globalThis.CompanionBimOrigin && !globalThis.CompanionBimPilotOrigin) {
+      const reading = sender.url === chrome.runtime.getURL('reading-lookup.html');
+      const caption = youtube || meet;
+      if (!reading && !caption) throw new Error('Open the BIM lookup panel.');
+      const { text } = message;
+      if (typeof text !== 'string' || !text.trim() || text.length > 300) throw new Error('Enter a sentence of up to 300 characters.');
+      const origin = globalThis.CompanionBimSentenceOrigin ?? 'http://127.0.0.1:4328';
+      const response = await fetch(`${origin}/api/bim/sentence`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, word: message.word === true, caption: caption && message.caption === true }), signal: AbortSignal.timeout(24000),
+      });
+      const plan = await response.json();
+      if (!response.ok) throw new Error(plan.error);
+      return { ok: true, plan };
     }
-    if (message.type === 'companion.bim.clip') {
-      return { ok: true, clip: await CompanionBimLibrary.clip(message.id) };
+    if ((youtube || meet) && message.type === 'companion.bim.index') {
+      return globalThis.CompanionBimPilotOrigin ? { ok: true, pilot: await CompanionBimLibrary.pilot(message.refresh === true) }
+        : { ok: true, index: (await CompanionBimLibrary.index(message.refresh === true)).value };
     }
+    if ((youtube || meet) && message.type === 'companion.bim.clip') {
+      const clip = globalThis.CompanionBimPilotOrigin ? await CompanionBimLibrary.pilotClip(message.id, message.sha256)
+        : await CompanionBimLibrary.clip(message.id, { expectedSha256: message.sha256 });
+      return { ok: true, clip };
+    }
+    if (!youtube) throw new Error('Use a normal YouTube watch page.');
     if (message.type === 'companion.asset') {
       const assetPath = message.path;
       if (!publicMotionAssets.has(assetPath)) throw new Error('Only bundled public motion data can be loaded.');

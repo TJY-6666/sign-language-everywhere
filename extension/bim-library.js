@@ -27,8 +27,7 @@
     return { ids, aliases };
   }
 
-  async function readAsset(path, max, cache, signal) {
-    const origin = globalThis.CompanionBimOrigin;
+  async function readAsset(path, max, cache, signal, origin = globalThis.CompanionBimOrigin) {
     if (!origin) throw new Error('BIM 动作库地址尚未配置。');
     const timeout = AbortSignal.timeout(12000);
     const response = await fetch(origin + path, {
@@ -55,19 +54,52 @@
     return indexPromise;
   }
 
-  async function clip(id, { signal, reload = false } = {}) {
-    if (typeof id !== 'string' || !idPattern.test(id)) throw new Error('无效的 BIM 动作编号。');
-    const item = (await index()).ids.get(id);
-    if (!item) return null;
-    const data = await readAsset('/clips/' + item.sha256 + '.json', 2 * 1024 * 1024, reload ? 'reload' : 'default', signal);
+  const decode = data => JSON.parse(new TextDecoder().decode(data));
+
+  async function checkMotion(data, sha256) {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-    if (Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') !== item.sha256) {
+    if (Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') !== sha256) {
       throw new Error('BIM 动作文件与索引版本不符。');
     }
-    const motion = JSON.parse(new TextDecoder().decode(data));
+    const motion = decode(data);
     if (motion.format !== 'landmarks-v1' || motion.fps !== 20) throw new Error('BIM 动作格式有误。');
     return motion;
   }
 
-  globalThis.CompanionBimLibrary = { normalize, validateIndex, index, clip };
+  async function clip(id, { signal, reload = false, expectedSha256 } = {}) {
+    if (typeof id !== 'string' || !idPattern.test(id)) throw new Error('无效的 BIM 动作编号。');
+    const item = (await index()).ids.get(id);
+    if (!item) return null;
+    if (expectedSha256 && item.sha256 !== expectedSha256) throw new Error('The indexed BIM motion version changed.');
+    const data = await readAsset('/clips/' + item.sha256 + '.json', 2 * 1024 * 1024, reload ? 'reload' : 'default', signal);
+    return checkMotion(data, item.sha256);
+  }
+
+  let pilotPromise;
+  function pilot(refresh = false) {
+    if (!globalThis.CompanionBimPilotOrigin) throw Error('No reviewed BIM pilot is configured.');
+    if (refresh || !pilotPromise) {
+      const pending = readAsset('/lookup-data.json', 4 * 1024 * 1024, 'no-cache', undefined, globalThis.CompanionBimPilotOrigin).then(data => {
+        const { catalog, released } = decode(data);
+        if (!Array.isArray(catalog) || !Array.isArray(released) || released.length > 10000 || catalog.length > 10000
+          || catalog.some(sense => typeof sense?.senseId !== 'string' || !normalize(sense.term) || !['en', 'ms'].includes(sense.language) || typeof sense.meaning !== 'string')
+          || released.some(entry => entry?.state !== 'approved' || !idPattern.test(entry.id ?? '') || !shaPattern.test(entry.sha256 ?? ''))) {
+          throw Error('Invalid reviewed BIM index.');
+        }
+        return { catalog, released, decisions: [] };
+      });
+      pilotPromise = pending;
+      void pending.catch(() => { if (pilotPromise === pending) pilotPromise = undefined; });
+    }
+    return pilotPromise;
+  }
+
+  async function pilotClip(id, sha256, signal) {
+    const { released } = await pilot();
+    if (!released.some(entry => entry.id === id && entry.sha256 === sha256)) return null;
+    const data = await readAsset('/api/bim/published/' + sha256 + '.json', 2 * 1024 * 1024, 'default', signal, globalThis.CompanionBimPilotOrigin);
+    return checkMotion(data, sha256);
+  }
+
+  globalThis.CompanionBimLibrary = { normalize, validateIndex, index, clip, pilot, pilotClip };
 })();

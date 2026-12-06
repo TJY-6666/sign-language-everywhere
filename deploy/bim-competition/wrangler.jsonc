@@ -1,0 +1,11 @@
+{
+  "name": "bim-competition",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "../../output/bim-competition-site", "binding": "ASSETS", "run_worker_first": ["/api/bim/sentence"] },
+  "ai": { "binding": "AI" },
+  "ratelimits": [{ "name": "CAPTION_LIMIT", "namespace_id": "4328", "simple": { "limit": 30, "period": 60 } }]
+}

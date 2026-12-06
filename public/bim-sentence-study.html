@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BIM sentence study</title>
+  <link rel="stylesheet" href="/bim-lookup.css">
+  <script type="module" src="/bim-sentence-study.js"></script>
+</head>
+<body>
+  <header class="masthead"><span class="wordmark">Sign Language Everywhere</span></header>
+  <main>
+    <div class="intro"><h1>BIM sentence study</h1><p>Watch the signing, then describe what you understood in your own words.</p></div>
+    <div class="workspace">
+      <section class="reader" aria-label="Study response">
+        <label for="trial">Observer trial file</label>
+        <input id="trial" type="file" accept="application/json,.json">
+        <form id="retell-form" class="study-form" hidden>
+          <p class="hint">Your response will be saved as a local file.</p>
+          <label for="observer">Observer ID</label><input id="observer" required maxlength="60">
+          <label for="retell-language">Response language</label>
+          <select id="retell-language"><option value="en">English</option><option value="ms">Malay</option><option value="bim">BIM recording reference</option></select>
+          <label for="retelling">What did the signing tell you?</label>
+          <textarea id="retelling" rows="4" maxlength="2000" required></textarea>
+          <button type="submit">Save response</button>
+        </form>
+      </section>
+      <section class="player" aria-label="Study playback">
+        <iframe id="avatar" title="3D BIM signing avatar"></iframe>
+        <div class="player-controls"><p id="status" role="status">Choose the trial file provided by the facilitator.</p><button id="action" type="button" hidden>Play trial</button></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

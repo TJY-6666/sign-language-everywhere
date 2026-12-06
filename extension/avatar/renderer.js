@@ -7,15 +7,17 @@ import { armRadii, cheekPuffExtent, headShape, neckShape, noseShape, torsoDepth,
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 const canvas = document.querySelector('canvas'), label = document.querySelector('#label');
 const bim = document.documentElement.hasAttribute('data-bim');
+const panda = bim && new URLSearchParams(location.search).get('character') === 'panda';
 const tell = value => parent.postMessage({ type: 'companion.avatar', ...value }, parent === window ? location.origin : '*');
 try {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.autoClear = false;
   const scene = new T.Scene();
-  const background = new T.Color('#303636'), detailBackground = new T.Color('#242828');
+  const background = new T.Color(panda ? '#f3e7d5' : '#303636'), detailBackground = new T.Color('#242828');
   let dirty = true;
   const camera = new T.PerspectiveCamera(33, 1, 0.01, 20); camera.position.set(0, viewHeight, viewDistance); camera.lookAt(0, viewHeight, 0);
+  if (panda) { camera.position.set(0, 1.35, 2.18); camera.lookAt(0, 1.35, 0); }
   camera.layers.enable(1); camera.layers.enable(2);
   const fill = new T.HemisphereLight(0xffffff, 0x747d7d, 1.8); scene.add(fill);
   const light = new T.DirectionalLight(0xffffff, 2.5); light.position.set(-2, 4, 4); scene.add(light);
@@ -56,6 +58,19 @@ try {
   headSkin.geometry.morphAttributes.position = [new T.BufferAttribute(puff, 3)];
   headSkin.updateMorphTargets();
   ellipsoid(head, hair, 0, 0.20, -0.018, 0.146, 0.086, 0.13);
+  if (panda) {
+    const rust = new T.MeshStandardMaterial({ color: '#ab431d', roughness: 1 });
+    const cream = new T.MeshStandardMaterial({ color: '#f4d59f', roughness: 1 });
+    ellipsoid(head, rust, 0, .222, -.012, .168, .114, .153);
+    for (const side of [-1, 1]) {
+      const ear = ellipsoid(head, rust, side * .123, .304, -.015, .059, .077, .043);
+      ear.rotation.z = -side * .48;
+      const inner = ellipsoid(head, cream, side * .124, .306, .019, .034, .048, .013);
+      inner.rotation.z = ear.rotation.z;
+      const trim = ellipsoid(head, cream, side * .084, .202, .111, .039, .012, .014);
+      trim.rotation.z = side * .34;
+    }
+  }
   ellipsoid(head, skin, ...noseShape);
   const eyes = [];
   for (const side of [-1, 1]) {
@@ -127,7 +142,12 @@ try {
     });
   }
   const detailButton = document.querySelector('#hand-detail'), detailLabels = document.querySelector('#hand-labels');
-  let showDetails = true, width = 1, height = 1;
+  const captionView = bim && new URLSearchParams(location.search).get('view') === 'caption';
+  if (captionView) {
+    detailButton.hidden = detailLabels.hidden = true;
+    canvas.setAttribute('aria-label', '3D BIM signing avatar');
+  }
+  let showDetails = !captionView, width = 1, height = 1;
   detailButton.onclick = () => {
     showDetails = !showDetails; detailButton.setAttribute('aria-pressed', String(showDetails)); detailLabels.hidden = !showDetails; dirty = true;
     if (!bim) detailButton.textContent = showDetails ? '收起手部特写' : '显示手部特写';
@@ -222,6 +242,7 @@ try {
   }
   const rest = Array(133).fill(0); rest[14] = -1.1; rest[17] = 1.1; rest[19] = -0.30; rest[22] = 0.30; pose(rest);
   let clip = null, frameTime = 0, paused = false, playing = false, externalClock = false, previous = performance.now(), serial = null, lastPaint = 0;
+  let activeSegment = -1;
   function setLabel(text) {
     if (bim) {
       label.textContent = '';
@@ -246,6 +267,7 @@ try {
         if (message.clip?.format === 'landmarks-v1') validateLandmarks(message.clip); else validateMotion(message.clip);
         if (message.clip.format !== 'landmarks-v1' && !message.calibration && message.clip.handPose !== 'smplx-absolute') throw new Error('Hand calibration is missing. Update the backend and reload the page.');
         clip = message.clip; serial = message.serial; frameTime = 0; externalClock = Boolean(message.externalClock); playing = !externalClock; paused = false;
+        activeSegment = -1;
         setArmScale(clip.format === 'landmarks-v1' ? clip.armScale : undefined);
         if (externalClock) pose(clip.frames[0]);
         setLabel(clip.phraseLabel ? `Stored ${clip.phraseLabel} · ASL unreviewed` : clip.format === 'landmarks-v1' ? 'Prerecorded teacher motion · retargeting unreviewed' : message.calibration ? 'Rig calibration · not sign language' : clip.poseProfile === 'experimental-inverse' ? 'Pose correction test · ASL unverified' : 'Experimental rig · mapping unverified'); tell({ loaded: serial });
@@ -260,7 +282,7 @@ try {
         }
       }
       if (message.action === 'reset') { clip = null; playing = false; setArmScale(); pose(rest); setLabel(message.demoGap ? 'Demo idle · no selected sign at this time' : 'Avatar rig preview · no motion loaded'); }
-      if (message.action === 'replay' && clip) { frameTime = 0; externalClock = false; playing = true; paused = false; }
+      if (message.action === 'replay' && clip) { frameTime = 0; externalClock = false; playing = true; paused = false; activeSegment = -1; }
     } catch (e) { tell({ error: e.message, serial: message.serial }); }
   });
   function paint(now) {
@@ -270,6 +292,13 @@ try {
       frameTime += elapsed * clip.fps;
       const index = Math.min(clip.frames.length - 1, Math.floor(frameTime));
       pose(clip.frames[index], clip.frames[Math.min(index + 1, clip.frames.length - 1)], frameTime % 1);
+      if (bim && Array.isArray(clip.segments)) {
+        const segment = clip.segments.findLastIndex(item => item.start <= index);
+        if (segment !== activeSegment) {
+          activeSegment = segment;
+          tell({ segment, serial });
+        }
+      }
       if (frameTime >= clip.frames.length) { playing = false; tell({ ended: serial }); }
     }
     if (!dirty || now - lastPaint < 1000 / 30) return;

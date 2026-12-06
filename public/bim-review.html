@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BIM library review | Sign Language Everywhere</title>
+  <link rel="stylesheet" href="/bim-lookup.css">
+  <link rel="stylesheet" href="/bim-review.css">
+  <script type="module" src="/bim-review.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <span class="wordmark">Sign Language Everywhere</span>
+    <a href="/bim-lookup.html">Look up a sign</a>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>BIM library review</h1>
+      <p>Check the intended meaning and the exact avatar motion before signing off.</p>
+    </div>
+    <p id="test-mode" class="notice" hidden>Test workspace. Decisions here never mark a lookup as reviewed.</p>
+    <div class="review-layout">
+      <section class="review-queue" aria-labelledby="queue-title">
+        <div class="queue-head">
+          <h2 id="queue-title">Review queue</h2>
+          <button id="refresh" class="plain-button" type="button">Refresh</button>
+        </div>
+        <button id="new-sense" class="plain-button" type="button" disabled>New sense</button>
+        <p id="queue-status" class="hint" role="status">Loading review queue…</p>
+        <div id="queue-list"></div>
+        <section class="reported" aria-labelledby="reports-title">
+          <h3 id="reports-title">Flagged terms</h3>
+          <p id="no-reports" class="hint">No terms flagged yet.</p>
+          <ul id="reports"></ul>
+        </section>
+      </section>
+      <article id="record" class="review-record" aria-labelledby="term" hidden>
+        <header class="record-head">
+          <div>
+            <h2 id="term" tabindex="-1"></h2>
+            <p id="meaning"></p>
+            <p id="example" class="hint"></p>
+            <p id="release-status" class="hint"></p>
+          </div>
+          <p id="decision-state" class="decision-state"></p>
+        </header>
+        <details id="sense-editor" class="sense-editor">
+          <summary id="editor-title">Edit this sense</summary>
+          <form id="sense-form">
+            <fieldset id="sense-fields" disabled>
+              <label>Term <input id="draft-term" maxlength="80" required></label>
+              <label>Language <select id="draft-language"><option value="en">English</option><option value="ms">Malay</option></select></label>
+              <label>Meaning <input id="draft-meaning" maxlength="280" required></label>
+              <label>Example sentence <input id="draft-example" maxlength="280"></label>
+              <label>Motion <select id="draft-motion"></select></label>
+              <label>Reviewer access code for editing <input id="draft-code" type="password" autocomplete="off" required></label>
+              <button id="save-sense" type="submit">Save sense</button>
+            </fieldset>
+          </form>
+          <p id="sense-feedback" class="feedback" role="status"></p>
+        </details>
+        <div class="record-content">
+          <section class="motion-preview" aria-label="Motion preview">
+            <iframe id="avatar" title="3D BIM signing avatar"></iframe>
+            <div class="motion-controls">
+              <p id="play-status" role="status">Play the motion to review it.</p>
+              <button id="play" type="button">Play motion</button>
+            </div>
+            <details class="motion-source">
+              <summary>Motion version and source</summary>
+              <dl><dt>Sense ID</dt><dd id="sense-id"></dd><dt>Motion SHA-256</dt><dd id="motion-version"></dd></dl>
+              <p id="credit"></p>
+              <p id="changes"></p>
+              <p class="source-links"><a id="original" target="_blank" rel="noopener" hidden>Original motion</a><a id="license" target="_blank" rel="noopener" hidden></a></p>
+            </details>
+          </section>
+          <section class="decision-panel" aria-labelledby="decision-title">
+            <h3 id="decision-title">Record a decision</h3>
+            <p id="reviewer-status" class="hint"></p>
+            <form id="decision-form">
+              <fieldset id="decision-fields" disabled>
+                <label for="code">Reviewer access code</label>
+                <input id="code" type="password" autocomplete="off" required>
+                <div id="approval-checks" class="checks">
+                  <label><input id="confirm-meaning" type="checkbox"> This sign expresses the meaning shown.</label>
+                  <label><input id="confirm-motion" type="checkbox" disabled> I reviewed the full motion on the avatar.</label>
+                </div>
+                <label for="note">Review note</label>
+                <textarea id="note" rows="2" maxlength="1000" aria-describedby="note-hint"></textarea>
+                <p id="note-hint" class="hint">Include a reason when returning a sign.</p>
+                <div class="decision-actions">
+                  <button id="approve" type="submit" name="decision" value="approve" disabled>Approve</button>
+                  <button id="return" type="submit" name="decision" value="return">Return for changes</button>
+                  <button id="resubmit" type="submit" name="decision" value="resubmit" hidden>Move to pending</button>
+                </div>
+              </fieldset>
+            </form>
+            <p id="decision-feedback" class="feedback" role="status"></p>
+          </section>
+        </div>
+        <section class="review-history" aria-labelledby="history-title">
+          <h3 id="history-title">Review history</h3>
+          <p id="no-history" class="hint">No decisions for this version yet.</p>
+          <ol id="history"></ol>
+        </section>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

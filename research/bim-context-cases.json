@@ -1,0 +1,53 @@
+{
+  "description": "Synthetic English contexts for the team catalogue's two right senses. Null means outside those senses or unsafe to infer. Freeze holdout wording before evaluation.",
+  "train": [
+    {"text":"Turn right at the traffic light.","expected":"en-right-direction"},
+    {"text":"Stay in the right lane at the bridge.","expected":"en-right-direction"},
+    {"text":"Go right when you reach the path.","expected":"en-right-direction"},
+    {"text":"The stairs are on your right.","expected":"en-right-direction"},
+    {"text":"Take the right fork in the trail.","expected":"en-right-direction"},
+    {"text":"The gate is to the right of the wall.","expected":"en-right-direction"},
+    {"text":"Follow the arrow pointing right.","expected":"en-right-direction"},
+    {"text":"Move the bag to the right side.","expected":"en-right-direction"},
+    {"text":"That is the right answer.","expected":"en-right-correct"},
+    {"text":"She chose the right option for this question.","expected":"en-right-correct"},
+    {"text":"You got it right on your first try.","expected":"en-right-correct"},
+    {"text":"Check whether the result is right.","expected":"en-right-correct"},
+    {"text":"This is the right solution to the puzzle.","expected":"en-right-correct"},
+    {"text":"He made the right decision for the team.","expected":"en-right-correct"},
+    {"text":"Your calculation was right.","expected":"en-right-correct"},
+    {"text":"Pick the right choice from the list.","expected":"en-right-correct"}
+  ],
+  "development": [
+    {"text":"Turn right after the fence.","expected":"en-right-direction"},
+    {"text":"The switch is to your right.","expected":"en-right-direction"},
+    {"text":"Take the right lane at the exit.","expected":"en-right-direction"},
+    {"text":"Circle the right answer on the page.","expected":"en-right-correct"},
+    {"text":"That solution was right after all.","expected":"en-right-correct"},
+    {"text":"She got it right this time.","expected":"en-right-correct"},
+    {"text":"Workers have the right to speak.","expected":null},
+    {"text":"Right?", "expected":null},
+    {"text":"I need it right now.","expected":null}
+  ],
+  "holdout": [
+    {"text":"Do not turn right into the alley.","expected":"en-right-direction"},
+    {"text":"Keep the parcel on the right side of the van.","expected":"en-right-direction"},
+    {"text":"Bear right at the roundabout.","expected":"en-right-direction"},
+    {"text":"Put the label on the right edge.","expected":"en-right-direction"},
+    {"text":"The empty seat is on your right, near the window.","expected":"en-right-direction"},
+    {"text":"Use the right answer, then turn right at the sign.","occurrence":1,"expected":"en-right-direction"},
+    {"text":"None of these is the right answer.","expected":"en-right-correct"},
+    {"text":"Use the right tool for the screw.","expected":"en-right-correct"},
+    {"text":"He got the problem right without a calculator.","expected":"en-right-correct"},
+    {"text":"Maybe her original calculation is right.","expected":"en-right-correct"},
+    {"text":"Show me the right solution before the session ends.","expected":"en-right-correct"},
+    {"text":"Use the right answer, then turn right at the sign.","occurrence":0,"expected":"en-right-correct"},
+    {"text":"She defended the right to vote.","expected":null},
+    {"text":"Come right now.","expected":null},
+    {"text":"Are you all right?", "expected":null},
+    {"text":"They discussed the political right.","expected":null},
+    {"text":"Right, let’s move on.","expected":null},
+    {"text":"He asked me to right the boat.","expected":null},
+    {"text":"I meant right, but my note has no other detail.","expected":null}
+  ]
+}

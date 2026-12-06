@@ -6,7 +6,11 @@
   "scripts": {
     "setup": "node scripts/setup-local.mjs",
     "start": "node --env-file=.env.local --env-file-if-exists=.env.motion.local server/index.mjs",
-    "test": "node --test scripts/setup-local.test.mjs scripts/check-signapse.test.mjs server/index.test.mjs transcription/bridge.test.mjs motion/bridge.test.mjs framegen/bridge.test.mjs extension/background.test.mjs extension/connection.test.mjs extension/captions.test.mjs extension/caption-page.test.mjs extension/pipeline.test.mjs extension/offscreen.test.mjs extension/avatar/landmarks.test.mjs extension/avatar/hands.test.mjs scripts/join-bim-clips.test.mjs scripts/bim-physics.test.mjs",
+    "start:bim": "node scripts/start-bim-lookup.mjs",
+    "start:bim-model": "node scripts/start-bim-model.mjs",
+    "start:bim-full": "node scripts/stage-bim-competition.mjs --mfd-preview && node scripts/start-bim-full.mjs",
+    "stage:bim-pilot": "node scripts/stage-bim-pilot.mjs",
+    "test": "node --test scripts/setup-local.test.mjs scripts/check-signapse.test.mjs server/index.test.mjs transcription/bridge.test.mjs motion/bridge.test.mjs framegen/bridge.test.mjs extension/background.test.mjs extension/connection.test.mjs extension/captions.test.mjs extension/caption-page.test.mjs extension/pipeline.test.mjs extension/offscreen.test.mjs extension/avatar/landmarks.test.mjs extension/avatar/hands.test.mjs scripts/join-bim-clips.test.mjs scripts/bim-physics.test.mjs tests/bim-terms.test.mjs tests/bim-review.test.mjs tests/bim-sentence-study.test.mjs tests/bim-sentence.test.mjs",
     "package:extension": "py -3 scripts/package-extension.py"
   },
   "engines": {

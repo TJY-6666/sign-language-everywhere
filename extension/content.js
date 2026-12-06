@@ -1,6 +1,73 @@
 (() => {
   if (globalThis.__signCompanion) return;
   globalThis.__signCompanion = true;
+  if (globalThis.CompanionBimLiveCaptions) {
+    let interpreter, opening, segments = [];
+    const currentVideoId = () => new URL(location.href).searchParams.get('v');
+    let videoId = currentVideoId();
+    const visibleCaption = () => [...document.querySelectorAll('#movie_player .ytp-caption-segment')]
+      .map(node => node.textContent).join(' ').trim();
+
+    function readCaption() {
+      const movie = document.querySelector('#movie_player');
+      const video = movie?.querySelector('video');
+      if (!video || video.seeking || movie.matches('.ad-showing') ||
+        movie.querySelector('.ytp-subtitles-button[aria-pressed="false"]')) return null;
+      const timed = CompanionCaptions.segmentAt(segments, video.currentTime);
+      const visible = visibleCaption();
+      if (timed && (!visible || timed.text.includes(visible))) {
+        return { text: timed.text, key: timed.cueId + ':' + timed.text, final: true };
+      }
+      return { text: visible };
+    }
+
+    addEventListener('message', event => {
+      const data = event.data;
+      if (event.source !== window || event.origin !== location.origin || data?.videoId !== videoId) return;
+      if (data.type === 'companion.captions.empty') segments = [];
+      if (data.type === 'companion.captions.available' || data.type === 'companion.captions.result') {
+        try { segments = CompanionCaptions.captionSegments(data.cues); } catch { segments = []; }
+      }
+    });
+    function requestCachedCaptions() {
+      window.postMessage({ type: 'companion.captions.request', id: crypto.randomUUID(), videoId, observeOnly: true }, location.origin);
+    }
+    addEventListener('yt-navigate-finish', () => {
+      if (videoId === currentVideoId()) return;
+      videoId = currentVideoId(); segments = [];
+      interpreter?.reset();
+      if (interpreter && videoId) requestCachedCaptions();
+    });
+    document.addEventListener('seeking', event => {
+      if (event.target.matches?.('#movie_player video')) interpreter?.reset();
+    }, true);
+
+    async function open() {
+      if (interpreter) return;
+      const { mountBimLiveCaption } = await import(chrome.runtime.getURL('bim-live-caption.js'));
+      interpreter = mountBimLiveCaption({
+        id: 'sign-companion-root', source: 'YouTube', readCaption,
+        loadIndex: async () => {
+          const result = await chrome.runtime.sendMessage({ type: 'companion.bim.index' });
+          return CompanionBimLibrary.validateIndex(result?.index);
+        },
+        loadMotion: async motion => {
+          const result = await chrome.runtime.sendMessage({ type: 'companion.bim.clip', id: motion.id, sha256: motion.sha256 });
+          if (!result?.ok) throw Error('Couldn’t load the BIM motion.');
+          return result.clip;
+        },
+        onClose: () => { interpreter = null; },
+      });
+      requestCachedCaptions();
+    }
+    chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+      if (message.type !== 'companion.open') return;
+      opening ??= open().finally(() => { opening = null; });
+      void opening.then(() => respond({ ok: true }), () => respond({ error: 'Couldn’t open BIM signing.' }));
+      return true;
+    });
+    return;
+  }
   const host = document.createElement('div');
   host.id = 'sign-companion-root';
   const root = host.attachShadow({ mode: 'open' });
@@ -27,6 +94,9 @@
       <p class="fine accuracy">模型仍会生成错误手语，尚不能作为可靠翻译。请保留原字幕。</p>
       <div class="caption-comparison" role="group" aria-label="原字幕与动作对照" aria-live="off"><dl>
         <dt id="source-caption-label">视频原字幕</dt><dd id="source-caption" class="caption-copy caption-empty" tabindex="0" aria-labelledby="source-caption-label">开启英文 CC 后显示原文。</dd>
+        <dd id="bim-meanings" class="bim-meanings" aria-label="Choose a meaning" hidden></dd>
+        <dd id="bim-sentence-action" class="bim-meanings" hidden><button id="bim-sign-caption" type="button">Sign caption</button></dd>
+        <dd id="bim-feedback" hidden></dd>
         <dt id="avatar-text-label">当前动作对应内容</dt><dd id="transcript" class="caption-copy caption-empty" tabindex="0" aria-labelledby="avatar-text-label" aria-live="polite" aria-atomic="true">尚未开始。</dd>
       </dl></div>
       <details id="debug"><summary>输入来源与处理路径</summary>
@@ -43,16 +113,36 @@
   root.innerHTML = globalThis.trustedTypes ? trustedTypes.createPolicy('sign-companion-static', { createHTML: () => template }).createHTML('') : template;
   const $ = id => root.getElementById(id);
   const bimMode = Boolean(globalThis.CompanionBimOrigin);
-  let bimIndex, bimKey = '', bimRequest = 0, bimStart = 0, bimEnd = 0;
+  const bimPilot = Boolean(globalThis.CompanionBimPilotOrigin);
+  const bimLibraryLabel = bimPilot ? 'Reviewed BIM library' : 'BIM demo library';
+  let bimIndex, bimRelease, bimCaptionTools, bimKey = null, bimRequest = 0, bimStart = 0, bimEnd = 0;
   if (bimMode) {
-    $('mode-help').textContent = '英文字幕 → BIM 动作库';
-    $('quick-guide').textContent = '开启英文 CC，再点击播放 BIM 动作。';
+    const labels = {
+      enlarge: 'Enlarge', close: 'Close', 'mode-help': 'Look up BIM signs in YouTube captions.',
+      'quick-guide': 'Turn on captions, then choose Look up signs.', availability: 'Checking the BIM library…',
+      'workflow-message': 'Turn on YouTube captions to begin.', stop: 'Stop lookup', mode: bimLibraryLabel,
+      'source-caption-label': 'YouTube caption', 'source-caption': 'Turn on YouTube captions.',
+      'avatar-text-label': 'Selected term', transcript: 'No sign selected.', replay: 'Replay last sign',
+      'visual-note': bimPilot ? 'Reviews apply to the dictionary sense and motion version.' : 'Demo signs are pending BIM user review.',
+    };
+    for (const [id, text] of Object.entries(labels)) $(id).textContent = text;
+    root.querySelector('section').setAttribute('aria-label', 'YouTube BIM lookup');
+    root.querySelector('header h2').textContent = 'YouTube BIM lookup';
+    $('close').setAttribute('aria-label', 'Close BIM lookup');
+    $('avatar').title = '3D BIM signing avatar';
+    $('debug').querySelector('summary').textContent = 'Caption and motion details';
+    $('extra-options').querySelector('summary').textContent = 'Replay a sign';
+    $('bim-feedback').append($('workflow-message'));
+    $('bim-feedback').hidden = false;
+    root.querySelector('.caption-comparison').setAttribute('aria-label', 'Caption and selected term');
+    root.querySelector('.position-label').firstChild.textContent = 'Panel position ';
+    $('position').options[0].textContent = 'Right';
+    $('position').options[1].textContent = 'Left';
     $('consent').checked = true;
     $('consent').closest('label').hidden = true;
-    root.querySelector('.accuracy').textContent = '试播只覆盖指定字幕。其他内容请看 YouTube 原字幕。';
-    $('stop').textContent = '停止播放';
-    $('mode').textContent = 'BIM 动作库';
-    root.querySelector('footer .fine').textContent = 'BIM 动作库 · 试播';
+    root.querySelector('.accuracy').textContent = labels['visual-note'];
+    root.querySelector('footer .fine').textContent = bimLibraryLabel;
+    root.querySelector('style').textContent += '.bim-caption-term{min-height:0;padding:2px 0;border:0;background:transparent;text-decoration:underline dotted;text-underline-offset:3px}.bim-caption-term[data-available]{text-decoration-style:solid}.bim-caption-term[aria-pressed="true"]{background:#b5f2e4;color:#153937}.bim-meanings{margin:8px 0 0;display:grid;gap:5px}.bim-meanings button{text-align:left;min-height:32px;font-size:12px}#bim-feedback{margin:0}#bim-feedback #workflow-message{min-height:0}';
   }
   let mode = 'idle', sourceVideo, health = {}, open = false, expanded = false, videoId = '', removed = false;
   let clips = [], playingClip = false, lastOutput = null, avatarReady = false, motionSerial = 0, autoBuffer = false, serverBuffer = false, drained = false, queueState = null;
@@ -61,7 +151,8 @@
   let timedMode = false, timedIndex = 0, timelineEpoch = 0, timelineReset = false, pumping = false;
   const timedPending = new Set();
   const captionBuffer = new CompanionCaptions.CaptionBuffer();
-  const avatarUrl = chrome.runtime.getURL ? chrome.runtime.getURL('avatar/index.html') : new URL('/avatar/index.html', location.href).href;
+  const avatarPath = bimMode ? 'avatar/bim.html' : 'avatar/index.html';
+  const avatarUrl = chrome.runtime.getURL ? chrome.runtime.getURL(avatarPath) : new URL('/' + avatarPath, location.href).href;
   $('avatar').src = avatarUrl;
   const avatarMessage = message => { if (avatarReady) $('avatar').contentWindow.postMessage({ target: 'companion.avatar', ...message }, new URL(avatarUrl).origin); };
   const css = document.createElement('style'); css.textContent = '[hidden]{display:none!important}.stage:has(iframe:not([hidden])){aspect-ratio:1}.stage iframe{border:0;width:100%;height:100%;position:absolute;inset:0}.body{max-height:calc(100dvh - 120px);overflow-y:auto;scrollbar-color:#707070 #222}#queue:empty{display:none}#mode-help{margin:8px 0 0}#availability{margin:4px 0 0;color:#d5e8e3}#quick-guide{margin:8px 0}summary{cursor:pointer;min-height:36px;display:list-item;padding:8px 0;font-size:12px;color:#d0d0d0}summary:focus-visible{outline:3px solid #67dbc5;outline-offset:2px}details{margin:6px 0}details p{overflow-wrap:anywhere}.main-actions{margin:8px 0}.main-actions button{min-height:44px;font-size:15px}#workflow-message{margin:8px 0 12px;min-height:42px;font-size:13px;color:#e5e5e5}#workflow-message.error{color:#ffb8b8}.accuracy{margin:8px 0 0;font-size:12px}.caption-comparison{margin:10px 0 6px}#debug .scope{margin-top:8px}#status{min-height:0}#extra-options button{margin:6px 0}footer .fine{margin:0}'; root.append(css);
@@ -76,10 +167,11 @@
     const copy = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
     $('start').hidden = running; $('stop').hidden = !running;
     if (bimMode) {
-      $('start').textContent = starting ? '正在启动…' : '播放 BIM 动作';
-      copy('availability', outputReady() ? `云端动作库 · ${bimIndex.ids.size} 个动作` : '正在连接云端动作库…');
+      $('start').textContent = starting ? 'Starting…' : 'Look up signs';
+      const count = bimPilot ? bimRelease?.released.length : bimIndex?.ids.size;
+      copy('availability', outputReady() ? `${count} ${bimPilot ? 'reviewed' : 'demo'} motions available` : 'BIM library unavailable. Retry from the panel.');
       copy('workflow-message', $('status').classList.contains('error') || running ? $('status').textContent
-        : hasCaptions() ? '点击播放 BIM 动作。' : '请先开启 YouTube 英文字幕（CC）。');
+        : hasCaptions() ? 'Choose Look up signs to begin.' : 'Turn on YouTube captions.');
       $('workflow-message').classList.toggle('error', $('status').classList.contains('error'));
       return;
     }
@@ -100,14 +192,17 @@
     $('workflow-message').classList.toggle('error', !outputReady() || $('status').classList.contains('error'));
   }
   function captionText() { return Array.from(document.querySelectorAll('#movie_player .ytp-caption-segment'), node => node.textContent).join(' ').trim(); }
-  function hasCaptions() { return captionTrack.state === 'ready' || Boolean(captionText() || document.querySelector('#movie_player .ytp-subtitles-button[aria-pressed="true"]')); }
+  function hasCaptions() {
+    if (bimMode && document.querySelector('#movie_player .ytp-subtitles-button[aria-pressed="false"]')) return false;
+    return captionTrack.state === 'ready' || Boolean(captionText() || document.querySelector('#movie_player .ytp-subtitles-button[aria-pressed="true"]'));
+  }
   function showInputPath() {
     const sources = { 'caption-file': 'YouTube caption file', 'player-response': 'YouTube player caption response', 'timed-captions': 'Timed YouTube captions', 'visible-captions': 'Visible YouTube CC' };
     const source = lastOutput?.inputSource || (mode === 'live' ? activeSource : captionTrack.state === 'ready' ? captionTrack.inputSource : 'visible-captions');
     const name = sources[source] || 'Unreported caption input';
     if (bimMode) {
       $('input-source').textContent = name;
-      $('processing-path').textContent = '字幕在浏览器中匹配 → 按编号下载 BIM 动作 → 3D 角色';
+      $('processing-path').textContent = 'Caption lookup runs in this browser. Only the motion is downloaded.';
       return;
     }
     const poseProfile = lastOutput ? lastOutput.poseProfile : health.motionPoseProfile;
@@ -121,7 +216,9 @@
   }
   function showTrackState() {
     if (bimMode) {
-      $('caption-track').textContent = captionTrack.state === 'ready' ? '使用 YouTube 字幕时间轴。' : '使用画面上可见的 YouTube CC。';
+      $('caption-track').textContent = captionTrack.state === 'ready' ? 'YouTube supplied timed captions.' : 'Waiting for visible YouTube captions.';
+      $('source-reason').hidden = !captionTrack.error;
+      $('source-reason').textContent = captionTrack.error ?? '';
       return;
     }
     $('caption-track').textContent = captionTrack.state === 'ready'
@@ -140,7 +237,8 @@
     captionTrack = { videoId: id, state: id ? 'loading' : 'idle', segments: [] }; showTrackState();
     if (!id) return;
     captionRequest = crypto.randomUUID();
-    window.postMessage({ type: 'companion.captions.request', id: captionRequest, videoId: id }, location.origin);
+    window.postMessage({ type: 'companion.captions.request', id: captionRequest, videoId: id, observeOnly: bimMode }, location.origin);
+    if (bimMode) return;
     captionTimeout = setTimeout(() => {
       if (captionTrack.videoId !== id || captionTrack.state !== 'loading') return;
       captionTrack.state = 'unavailable'; captionTrack.error = 'Timed caption request timed out.'; showTrackState();
@@ -148,21 +246,35 @@
   }
   window.addEventListener('message', event => {
     const message = event.data;
+    if (event.source !== window || event.origin !== location.origin || !message || message.videoId !== captionTrack.videoId
+      || message.videoId !== new URL(location.href).searchParams.get('v')) return;
+    if (message.type === 'companion.captions.empty') {
+      if (bimMode) {
+        const error = message.unsupported ? 'Choose an English or Malay caption track.' : 'YouTube returned an empty caption track.';
+        captionTrack = { videoId: message.videoId, state: 'unavailable', segments: [], error };
+        showTrackState();
+        syncBim();
+        if (mode === 'live' && hasCaptions() && !captionText()) status(error);
+      }
+      return;
+    }
     const observed = message?.type === 'companion.captions.available';
-    if (event.source !== window || event.origin !== location.origin || (!observed && (message?.type !== 'companion.captions.result' || message.id !== captionRequest)) || message.videoId !== captionTrack.videoId || message.videoId !== new URL(location.href).searchParams.get('v') || observed && captionTrack.state === 'ready') return;
+    if (!observed && (message.type !== 'companion.captions.result' || message.id !== captionRequest)) return;
+    if (!bimMode && ((!/^en(?:-|$)/i.test(message.language ?? '') && observed) || (observed && captionTrack.state === 'ready'))) return;
+    if (observed && captionTrack.state === 'ready' && captionTrack.trackKey === message.trackKey) return;
     clearTimeout(captionTimeout);
     captionRequest = null;
     try {
       if (message.error) throw new Error(String(message.error).slice(0, 240));
       const cues = CompanionCaptions.validateCues(message.cues);
-      captionTrack = { videoId: message.videoId, state: 'ready', inputSource: ['caption-file', 'player-response'].includes(message.inputSource) ? message.inputSource : 'timed-captions', cues, segments: CompanionCaptions.captionSegments(cues) };
+      captionTrack = { videoId: message.videoId, state: 'ready', trackKey: message.trackKey, inputSource: ['caption-file', 'player-response'].includes(message.inputSource) ? message.inputSource : 'timed-captions', cues, segments: CompanionCaptions.captionSegments(cues) };
     } catch (error) { captionTrack = { videoId: message.videoId, state: 'unavailable', segments: [], error: error.message }; }
     showTrackState(); if (open) { showSourceCaption(); updateStart(); }
     upgradeToTimed();
   });
   function upgradeToTimed() {
     // A native caption response can arrive before the initial Start RPC settles.
-    if (starting || captionTrack.state !== 'ready' || mode !== 'live' || timedMode) return;
+    if (bimMode || starting || captionTrack.state !== 'ready' || mode !== 'live' || timedMode) return;
     const id = captionTrack.videoId;
     const stopped = stopLive('Full captions loaded. Switching to timed signing…'), switchEpoch = timelineEpoch;
     void stopped.then(() => { if (timelineEpoch === switchEpoch && captionTrack.videoId === id && open && !removed && $('consent').checked) return $('start').onclick(); });
@@ -175,7 +287,8 @@
   function showSourceCaption() {
     const cue = captionTrack.state === 'ready' ? CompanionCaptions.segmentAt(captionTrack.segments, sourceVideo?.currentTime || 0) : null;
     const text = sourceVideo?.seeking ? '' : captionText() || cue?.text || '';
-    const empty = sourceVideo?.seeking ? '正在跳转，等待新字幕…' : hasCaptions() ? '等待当前字幕…' : '请开启 YouTube 英文字幕（CC）。';
+    if (bimMode && mode === 'live' && !sourceVideo?.seeking) return text;
+    const empty = bimMode ? 'Waiting for YouTube captions.' : sourceVideo?.seeking ? '正在跳转，等待新字幕…' : hasCaptions() ? '等待当前字幕…' : '请开启 YouTube 英文字幕（CC）。';
     setCaptionText('source-caption', text, empty);
     return text;
   }
@@ -192,11 +305,11 @@
       if (captionBuffer.due(performance.now())) void flushCaptions();
     } catch (e) { void stopLive(e.message, { preserveMedia: true }); }
   }
-  function outputReady() { return bimMode ? Boolean(bimIndex?.ids.size) : Boolean(health.motionReady); }
+  function outputReady() { return bimMode ? Boolean(bimCaptionTools && (bimPilot ? bimRelease?.released.length : bimIndex?.ids.size)) : Boolean(health.motionReady); }
   function updateStart() {
     $('start').disabled = starting || mode === 'live' || !$('consent').checked || !hasCaptions() || !outputReady();
     $('consent').disabled = mode === 'live' || starting;
-    $('visual-note').textContent = bimMode ? '本试播只匹配动作库中指定的完整字幕。' : health.motionPoseProfile === 'experimental-inverse'
+    $('visual-note').textContent = bimMode ? 'The sign applies to the selected term.' : health.motionPoseProfile === 'experimental-inverse'
       ? 'Pose correction test. ASL meaning is unverified. Keep YouTube captions on.'
       : 'Live signing has processing delay and has not been reviewed by an ASL user. Keep YouTube captions on.';
     showInputPath(); updateWorkflow();
@@ -204,12 +317,17 @@
   async function connect() {
     if (bimMode) {
       try {
-        bimIndex = CompanionBimLibrary.validateIndex((await rpc({ type: 'companion.bim.index', refresh: true })).index);
-        if (!outputReady()) throw new Error('云端动作库还没有可播放的 BIM 动作。');
-        $('connection').textContent = 'Cloudflare 已连接';
-        status('BIM 动作库已就绪。');
-      } catch (error) {
-        bimIndex = null; $('connection').textContent = '云端动作库不可用'; status(error.message, true);
+        const [data, tools] = await Promise.all([
+          rpc({ type: 'companion.bim.index', refresh: true }), bimCaptionTools ?? import(chrome.runtime.getURL('bim-caption.js')),
+        ]);
+        bimIndex = bimPilot ? { ids: new Map(), aliases: new Map() } : CompanionBimLibrary.validateIndex(data.index);
+        bimRelease = data.pilot;
+        bimCaptionTools = tools;
+        if (!outputReady()) throw new Error('No BIM motions.');
+        $('connection').textContent = 'BIM library connected';
+        if (mode !== 'live') status('BIM library ready.');
+      } catch {
+        bimIndex = null; bimRelease = null; $('connection').textContent = 'BIM library unavailable'; status('Couldn’t load the BIM library.', true);
       }
       updateStart();
       return outputReady();
@@ -224,7 +342,8 @@
   }
   function clearMedia() {
     clips = []; playingClip = false; lastOutput = null; motionSerial++; avatarMessage({ action: 'reset' });
-    setCaptionText('transcript', '', '尚无对应动作。'); $('avatar-text-label').textContent = '当前动作对应内容';
+    setCaptionText('transcript', '', bimMode ? 'No sign selected.' : '尚无对应动作。');
+    $('avatar-text-label').textContent = bimMode ? 'Selected term' : '当前动作对应内容';
     $('replay').disabled = true;
     showInputPath();
   }
@@ -252,31 +371,31 @@
     const wasLive = mode === 'live'; mode = preserveMedia && lastOutput ? 'review' : 'idle';
     clearInterval(captionTimer); captionSession = null; captionBuffer.reset();
     timedMode = false; timelineEpoch++; timedPending.clear(); pumping = false; timelineReset = false;
-    if (bimMode) { bimKey = ''; bimRequest++; }
+    if (bimMode) { bimKey = null; bimRequest++; $('bim-meanings').hidden = true; $('bim-sentence-action').hidden = true; showSourceCaption(); }
     else if (wasLive) await rpc({ type: 'companion.stop' }).catch(() => {});
-    $('mode').textContent = bimMode ? 'BIM 动作库' : preserveMedia && lastOutput ? 'Last generated clip' : 'ASL · experimental';
+    $('mode').textContent = bimMode ? bimLibraryLabel : preserveMedia && lastOutput ? 'Last generated clip' : 'ASL · experimental';
     clips = []; serverBuffer = false; queueState = null; $('queue').textContent = '';
     if (autoBuffer) { autoBuffer = false; void sourceVideo?.play().catch(() => {}); }
     if (!preserveMedia) clearMedia();
     $('replay').disabled = !lastOutput;
-    $('connection').textContent = bimMode ? (outputReady() ? 'Cloudflare 已连接' : '云端动作库不可用')
+    $('connection').textContent = bimMode ? (outputReady() ? 'BIM library connected' : 'BIM library unavailable')
       : Object.keys(health).length ? 'Backend connected' : 'Backend offline';
     status(message); showTrackState(); updateStart();
   }
   function playClip(clip, text) {
-    if (clip.format !== (bimMode ? 'landmarks-v1' : 'motion133')) { void stopLive('未取得可播放的动作。', { preserveMedia: true }); return; }
+    if (clip.format !== (bimMode ? 'landmarks-v1' : 'motion133')) { void stopLive(bimMode ? 'Couldn’t play this motion.' : '未取得可播放的动作。', { preserveMedia: true }); return; }
     lastOutput = clip; playingClip = true;
     showInputPath();
     setCaptionText('transcript', text, '这段动作没有附带文字。');
     motionSerial++; avatarMessage({ action: 'load', clip, serial: motionSerial, externalClock: Boolean(clip.timed), calibration: Boolean(clip.calibration) });
-    if (mode === 'live' && sourceVideo?.paused && !autoBuffer && !sourceVideo.ended) avatarMessage({ action: 'pause' });
+    if (!bimMode && mode === 'live' && sourceVideo?.paused && !autoBuffer && !sourceVideo.ended) avatarMessage({ action: 'pause' });
     $('replay').disabled = (bimMode || timedMode) && mode === 'live';
   }
   async function playback(event) {
     if (mode !== 'live') return;
     if (bimMode) {
       if (event.type === 'seeking' || event.type === 'ended') {
-        bimKey = ''; bimRequest++; clearMedia();
+        bimKey = null; bimRequest++; clearMedia(); $('bim-meanings').hidden = true; $('bim-sentence-action').hidden = true; showSourceCaption();
       }
       if (event.type === 'seeked') syncBim();
       return;
@@ -351,34 +470,87 @@
     }
     void pumpTimeline();
   }
+  function currentBimCaption() {
+    const cue = captionTrack.state === 'ready' ? CompanionCaptions.segmentAt(captionTrack.segments, sourceVideo.currentTime) : null;
+    const text = hasCaptions() ? captionText() || cue?.text || '' : '';
+    const timed = cue?.text === text ? cue : null;
+    return { text, cue: timed, key: text && timed ? `${captionTrack.trackKey ?? ''}:${timed.cueId}:${text}` : text };
+  }
+  function requestBimSign(term, result, key, cue, automatic = false) {
+    if (mode !== 'live' || !sourceVideo || sourceVideo.seeking || bimKey !== key) return;
+    const request = ++bimRequest;
+    clearMedia();
+    const item = result.motion;
+    if (!item) { status(bimCaptionTools.unavailableCaptionSign(result)); return; }
+    if (!automatic) sourceVideo.pause();
+    bimStart = automatic ? cue?.sourceTime ?? sourceVideo.currentTime : sourceVideo.currentTime;
+    bimEnd = cue?.sourceEnd ?? 0;
+    status('Loading BIM sign…');
+    void rpc({ type: 'companion.bim.clip', id: item.id, sha256: item.sha256 }).then(({ clip }) => {
+      if (request !== bimRequest || mode !== 'live' || sourceVideo.seeking || currentBimCaption().key !== key) return;
+      if (!clip) { status('Couldn’t load this sign.', true); return; }
+      playClip({ ...clip, timed: automatic }, term);
+      const review = result.release ? 'Dictionary sense reviewed by a BIM user.' : 'Demo sign · Pending BIM user review';
+      status(automatic ? review : `Playing ${term} · ${review}`);
+      if (automatic) syncBim();
+    }).catch(() => { if (request === bimRequest) status('Couldn’t load this sign. Select the term to retry.', true); });
+  }
+  $('bim-sign-caption').onclick = async () => {
+    if (!bimMode || bimPilot || mode !== 'live' || !sourceVideo || sourceVideo.seeking) return;
+    const { key, text } = currentBimCaption();
+    const request = ++bimRequest;
+    sourceVideo.pause();
+    clearMedia();
+    status('Analyzing the caption with local AI…');
+    try {
+      const tools = await import(chrome.runtime.getURL('bim-sentence.js'));
+      const plan = await tools.requestBimSentence(text);
+      if (request !== bimRequest || mode !== 'live' || currentBimCaption().key !== key) return;
+      if (plan.status !== 'ready') {
+        status(plan.status === 'unsupported' ? 'This caption is outside the BIM sentence demo. Select a supported term to play its sign.' : tools.sentenceProblem(plan));
+        return;
+      }
+      playClip(plan.clip, plan.order.join(' → '));
+      $('avatar-text-label').textContent = 'Signing order';
+      status('Experimental sequence · Pending BIM user review');
+    } catch {
+      if (request === bimRequest) status('Couldn’t prepare the caption. Check that the local BIM server is running.', true);
+    }
+  };
   function syncBim() {
-    if (mode !== 'live' || !sourceVideo || sourceVideo.seeking || sourceVideo.ended) return;
+    if (mode !== 'live' || !sourceVideo || sourceVideo.seeking || sourceVideo.ended || !outputReady()) return;
     if (document.querySelector('#movie_player.ad-showing')) {
-      if (bimKey) { bimKey = ''; bimRequest++; clearMedia(); }
+      if (bimKey !== null) {
+        bimKey = null; bimRequest++; clearMedia(); $('bim-meanings').hidden = true;
+        $('bim-sentence-action').hidden = true;
+        setCaptionText('source-caption', '', 'Captions will return after the ad.');
+      }
       return;
     }
     const time = sourceVideo.currentTime;
-    const cue = CompanionCaptions.segmentAt(captionTrack.segments, time);
-    const text = captionTrack.state === 'ready' ? cue?.text || '' : captionText();
-    const normalized = CompanionBimLibrary.normalize(text);
-    const key = cue ? `${cue.cueId}:${normalized}` : normalized;
+    const { text, cue, key } = currentBimCaption();
     if (key !== bimKey) {
       bimKey = key;
-      const request = ++bimRequest;
+      bimRequest++;
       clearMedia();
-      showSourceCaption();
-      const item = bimIndex?.aliases.get(normalized);
-      if (!item) { status(text ? '这条字幕暂无对应动作，请看原字幕。' : '等待当前字幕。'); return; }
-      bimStart = cue?.sourceTime ?? time;
-      bimEnd = cue?.sourceEnd ?? 0;
-      status('正在下载 BIM 动作…');
-      void rpc({ type: 'companion.bim.clip', id: item.id }).then(({ clip }) => {
-        if (request !== bimRequest || mode !== 'live') return;
-        if (!clip) { status('这个动作暂时不可用，请看原字幕。'); return; }
-        playClip({ ...clip, timed: true }, text);
-        status('正在播放对应的 BIM 动作。');
-        syncBim();
-      }).catch(error => { if (request === bimRequest) status(error.message, true); });
+      $('bim-meanings').hidden = true;
+      $('bim-sentence-action').hidden = true;
+      if (!text) {
+        setCaptionText('source-caption', '', hasCaptions() ? 'Waiting for a caption.' : 'Turn on YouTube captions.');
+        status(hasCaptions() && captionTrack.error ? `${captionTrack.error} Choose another caption track in YouTube.` : $('source-caption').textContent);
+        return;
+      }
+      $('source-caption').classList.remove('caption-empty');
+      let automatic = false;
+      const { choices, select } = bimCaptionTools.renderBimCaption($('source-caption'), $('bim-meanings'), text, bimIndex,
+        (term, result) => requestBimSign(term, result, key, cue, automatic), bimRelease?.catalog, bimRelease?.released);
+      $('bim-sentence-action').hidden = bimPilot || choices.length < 2;
+      status(choices.some(({ result }) => result.reason !== 'missing-sense') ? 'Sign the caption or select a term.' : 'No BIM sign available for these terms yet.');
+      if (choices.length === 1 && choices[0].result.motion) {
+        automatic = true;
+        select(choices[0]);
+        automatic = false;
+      }
     }
     if (lastOutput?.timed) {
       const duration = (lastOutput.frames.length - 1) / lastOutput.fps;
@@ -392,7 +564,7 @@
   function show() { removed = false; open = true; document.documentElement.append(host); bindVideo(); showSourceCaption(); videoId = new URL(location.href).searchParams.get('v') || ''; updateStart(); void connect(); }
   $('consent').onchange = updateStart;
   $('close').onclick = async () => { removed = true; await stopLive(); host.remove(); open = false; };
-  $('enlarge').onclick = () => { expanded = !expanded; host.style.width = expanded ? 'min(620px, calc(100vw - 32px))' : ''; $('enlarge').textContent = expanded ? '缩小' : '放大'; $('enlarge').setAttribute('aria-pressed', String(expanded)); };
+  $('enlarge').onclick = () => { expanded = !expanded; host.style.width = expanded ? 'min(620px, calc(100vw - 32px))' : ''; $('enlarge').textContent = bimMode ? (expanded ? 'Shrink' : 'Enlarge') : expanded ? '缩小' : '放大'; $('enlarge').setAttribute('aria-pressed', String(expanded)); };
   $('position').onchange = () => { host.style.left = $('position').value === 'left' ? '24px' : 'auto'; host.style.right = $('position').value === 'left' ? 'auto' : '24px'; };
   $('start').onclick = async () => {
     if (starting || mode === 'live' || !$('consent').checked) return;
@@ -404,8 +576,8 @@
       const connected = await connect();
       if (removed || !connected || !outputReady() || !hasCaptions() || !$('consent').checked) return;
       if (bimMode) {
-        clearMedia(); mode = 'live'; bimKey = ''; bimRequest++;
-        status('正在匹配当前字幕。'); syncBim(); return;
+        clearMedia(); mode = 'live'; bimKey = null; bimRequest++;
+        status('Looking up the current caption…'); syncBim(); return;
       }
       captionBuffer.reset(); captionSession = null;
       timedMode = captionTrack.state === 'ready';
@@ -425,11 +597,22 @@
     finally { starting = false; updateStart(); upgradeToTimed(); }
   };
   $('stop').onclick = () => stopLive('Stopped. No new input is being sent. You can replay the last generated clip.', { preserveMedia: true });
-  $('replay').onclick = () => { if (lastOutput) { playingClip = true; avatarMessage({ action: 'replay' }); } };
+  $('replay').onclick = () => {
+    if (!lastOutput) return;
+    playingClip = true;
+    if (bimMode && !lastOutput.timed) status('Replaying…');
+    avatarMessage({ action: 'replay' });
+  };
   window.addEventListener('message', event => {
     if (event.source !== $('avatar').contentWindow || event.origin !== new URL(avatarUrl).origin || event.data?.type !== 'companion.avatar') return;
     if (event.data.ready) { avatarReady = true; if (lastOutput) avatarMessage({ action: 'load', clip: lastOutput, serial: motionSerial, externalClock: Boolean(lastOutput.timed && (bimMode || timedMode)), calibration: Boolean(lastOutput.calibration) }); }
-    if (!bimMode && event.data.ended === motionSerial && playingClip && !timedMode) nextClip();
+    if (event.data.ended === motionSerial && playingClip) {
+      if (bimMode && !lastOutput?.timed) {
+        playingClip = false;
+        $('replay').disabled = false;
+        status('Playback complete.');
+      } else if (!bimMode && !timedMode) nextClip();
+    }
     if (event.data.error) {
       const message = String(event.data.error).startsWith('Hand calibration is missing.')
         ? 'Hand calibration is missing. Update the backend and extension, restart the model, then reload YouTube.'

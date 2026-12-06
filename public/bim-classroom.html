@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BIM classroom captions</title>
+  <link rel="stylesheet" href="/bim-lookup.css">
+  <script type="module" src="/bim-classroom.js"></script>
+</head>
+<body>
+  <header class="masthead"><a href="/">BIM sign lookup</a></header>
+  <main>
+    <div class="intro"><h1>BIM classroom captions</h1><p>Speak a short English or Malay sentence. Captions and signing are processed on this computer.</p></div>
+    <div class="workspace">
+      <section class="reader" aria-labelledby="caption-heading">
+        <label for="language">Spoken language</label>
+        <select id="language"><option value="en">English</option><option value="ms">Malay</option></select>
+        <div><button id="talk" class="sentence-action" disabled>Start listening</button>
+        <button id="sample" class="sentence-action">Try a sample caption</button></div>
+        <h2 id="caption-heading">Original caption</h2><p id="caption" class="sentence" aria-live="polite">Waiting for speech.</p>
+      </section>
+      <section class="player" aria-labelledby="result-heading">
+        <header class="player-heading"><h2 id="result-heading">BIM signing preview</h2>
+        <p id="order" class="sign-order"></p><p class="review">Experimental · Pending BIM user review</p></header>
+        <iframe id="avatar" title="3D BIM signing avatar"></iframe>
+        <div class="player-controls"><p id="status" role="status">Loading local speech model…</p></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

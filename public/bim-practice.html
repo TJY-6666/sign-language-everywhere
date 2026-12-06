@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Picture practice | Sign Language Everywhere</title>
+  <link rel="stylesheet" href="bim-practice.css">
+  <script type="module" src="bim-practice.js"></script>
+</head>
+<body>
+  <header><a href="/bim-lookup.html">Sign Language Everywhere</a><span>Picture practice</span></header>
+  <main>
+    <section class="stage" aria-label="Signing guide">
+      <iframe id="avatar" title="Cartoon guide demonstrating a BIM sign"></iframe>
+      <button id="play" type="button" disabled>Loading…</button>
+    </section>
+    <section class="lesson">
+      <h1>Which picture matches the sign?</h1>
+      <p id="prompt" role="status">Watch the guide, then choose a picture.</p>
+      <fieldset id="choices" disabled>
+        <legend>Choose a picture</legend>
+        <button type="button" data-answer="above" aria-label="The ball is above the table"><span class="picture above" aria-hidden="true"><i class="legs"></i><i class="tabletop"></i><i class="ball"></i></span><span>Picture A</span></button>
+        <button type="button" data-answer="below" aria-label="The ball is below the table"><span class="picture below" aria-hidden="true"><i class="legs"></i><i class="tabletop"></i><i class="ball"></i></span><span>Picture B</span></button>
+      </fieldset>
+      <small>Practice sign from <a href="/classroom-assets/index.json">MySign</a> · BIM review pending</small>
+    </section>
+  </main>
+</body>
+</html>

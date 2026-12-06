@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BIM sign lookup | Sign Language Everywhere</title>
+  <link rel="stylesheet" href="/bim-lookup.css">
+  <script type="module" src="/bim-lookup.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <span class="wordmark">Sign Language Everywhere</span>
+    <nav aria-label="BIM tools"><a href="/classroom.html">Classroom captions</a><a href="/downloads/bim-sign-lookup.zip" download>Get Chrome extension</a></nav>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Find a BIM sign</h1>
+      <p id="lookup-intro">Watch a sentence in BIM or look up a single sign.</p>
+    </div>
+    <div class="workspace">
+      <section class="reader" aria-labelledby="input-label">
+        <label id="input-label" for="input">Your sentence</label>
+        <p class="hint" id="input-hint">Type or paste a sentence in English or Malay.</p>
+        <textarea id="input" rows="3" aria-describedby="input-hint" spellcheck="false">The book is above the table.</textarea>
+        <button id="sign-sentence" class="sentence-action" type="button" hidden>Sign sentence</button>
+        <h2 id="sentence-label">Original text</h2>
+        <p id="sentence" class="sentence" aria-labelledby="sentence-label"></p>
+        <p id="empty" class="hint" hidden>Enter a sentence to start.</p>
+        <fieldset id="candidates" class="candidates" hidden>
+          <legend>Choose the meaning in this sentence</legend>
+          <div id="candidate-list"></div>
+        </fieldset>
+        <form id="report" class="report" hidden>
+          <label for="report-language">Language of this term</label>
+          <select id="report-language" required>
+            <option value="">Choose a language</option><option value="en">English</option><option value="ms">Malay</option>
+          </select>
+          <button type="submit">Flag for review</button>
+          <p id="report-status" class="hint" role="status"></p>
+        </form>
+      </section>
+      <section class="player" aria-labelledby="selected-term">
+        <header class="player-heading">
+          <h2 id="selected-term">BIM sign</h2>
+          <p id="review" class="review" hidden></p>
+          <p id="sign-order" class="sign-order" hidden></p>
+        </header>
+        <iframe id="avatar" title="3D BIM signing avatar"></iframe>
+        <div class="player-controls">
+          <p id="status" role="status">Choose a term to see its sign.</p>
+          <button id="action" type="button" hidden></button>
+        </div>
+        <details id="source" hidden>
+          <summary>Motion source</summary>
+          <p id="credit"></p>
+          <p id="changes"></p>
+          <p class="source-links">
+            <a id="original" target="_blank" rel="noopener" hidden>Original motion</a>
+            <a id="license" target="_blank" rel="noopener" hidden></a>
+          </p>
+        </details>
+        <details id="sequence-sources" hidden><summary>Sentence motion sources</summary><ul id="sequence-credits"></ul></details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

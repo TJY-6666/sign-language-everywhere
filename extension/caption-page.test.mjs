@@ -50,3 +50,40 @@ test('native player fetch and XHR caption responses are reused without exposing 
     assert.equal(h.replies[0].inputSource, 'player-response');
   }
 });
+
+test('BIM observes Malay captions without requesting a replacement track, while ASL stays English-only', async () => {
+  const h = bridge({ language: 'ms', body: JSON.stringify({ events: [{ tStartMs: 100, dDurationMs: 2500, segs: [{ utf8: 'Pen itu di bawah buku.' }] }] }) });
+  await h.send({ observeOnly: true });
+  assert.equal(h.requests.length, 0);
+  const xhr = h.xhr();
+  xhr.open('GET', 'https://www.youtube.com/api/timedtext?v=testvideo01&lang=ms-MY');
+  xhr.deliver();
+  const native = h.replies.at(-1);
+  assert.equal(native.language, 'ms-my');
+  assert.equal(native.cues[0].text, 'Pen itu di bawah buku.');
+  await h.send({ observeOnly: true });
+  assert.equal(h.replies.at(-1).language, 'ms-my');
+  await h.send();
+  assert.match(h.replies.at(-1).error, /English caption track/);
+  assert.equal(h.requests.length, 0);
+});
+
+test('empty and unsupported native tracks cannot leave another language cached', async () => {
+  const h = bridge();
+  const english = h.xhr();
+  english.open('GET', 'https://www.youtube.com/api/timedtext?v=testvideo01&lang=en');
+  english.deliver();
+  const unsupported = h.xhr();
+  unsupported.open('GET', 'https://www.youtube.com/api/timedtext?v=testvideo01&lang=fr');
+  unsupported.deliver();
+  assert.equal(h.replies.at(-1).unsupported, true);
+  await h.send({ observeOnly: true });
+  assert.equal(h.replies.at(-1).type, 'companion.captions.empty');
+
+  const empty = bridge({ body: '' });
+  const request = empty.xhr();
+  request.open('GET', 'https://www.youtube.com/api/timedtext?v=testvideo01&lang=ms');
+  request.deliver();
+  assert.equal(empty.replies.at(-1).type, 'companion.captions.empty');
+  assert.equal(empty.replies.at(-1).language, 'ms');
+});

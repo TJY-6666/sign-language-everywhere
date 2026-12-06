@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "language": "BIM",
+  "entries": [
+    {
+      "id": "mysign-book",
+      "label": "Book",
+      "sha256": "7d6f1eb38d53e3d492611afea5d217777a374dc447976e9870ee9ae91fedd586",
+      "attribution": {
+        "credit": "Jiayu Shen, Kalin Stefanov, Lay-Ki Soon, Vee Yee Chong, Alpha Agape Gopalai, and KokSheik Wong (MySign, 2026)",
+        "source": "https://huggingface.co/datasets/mysigner/MySign/blob/976b74b047620a681a185fad334fe41359a6f932/Signer001/Book.fbx",
+        "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "changes": "Converted from FBX to 20 fps avatar landmarks; fingertips estimated from the rig."
+      }
+    },
+    {
+      "id": "mysign-chair",
+      "label": "Chair",
+      "sha256": "82d55b0e5dfa335ca95e18bd27abaed06bbc662f56395771972590915ce96b7a",
+      "attribution": {
+        "credit": "Jiayu Shen, Kalin Stefanov, Lay-Ki Soon, Vee Yee Chong, Alpha Agape Gopalai, and KokSheik Wong (MySign, 2026)",
+        "source": "https://huggingface.co/datasets/mysigner/MySign/blob/976b74b047620a681a185fad334fe41359a6f932/Signer001/Chair.fbx",
+        "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "changes": "Converted from FBX to 20 fps avatar landmarks; fingertips estimated from the rig."
+      }
+    },
+    {
+      "id": "mysign-pen",
+      "label": "Pen",
+      "sha256": "f68fffe05608fd62445286e7d12c403db57228a189021fe93bddf02ee88ab836",
+      "attribution": {
+        "credit": "Jiayu Shen, Kalin Stefanov, Lay-Ki Soon, Vee Yee Chong, Alpha Agape Gopalai, and KokSheik Wong (MySign, 2026)",
+        "source": "https://huggingface.co/datasets/mysigner/MySign/blob/976b74b047620a681a185fad334fe41359a6f932/Signer001/Pen.fbx",
+        "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "changes": "Converted from FBX to 20 fps avatar landmarks; fingertips estimated from the rig."
+      }
+    },
+    {
+      "id": "mysign-table",
+      "label": "Table",
+      "sha256": "541ed9ba40098aec7cf3b28aeecb3ef42e96e5b3a3b1c2b0951a6e3cb91e8880",
+      "attribution": {
+        "credit": "Jiayu Shen, Kalin Stefanov, Lay-Ki Soon, Vee Yee Chong, Alpha Agape Gopalai, and KokSheik Wong (MySign, 2026)",
+        "source": "https://huggingface.co/datasets/mysigner/MySign/blob/976b74b047620a681a185fad334fe41359a6f932/Signer001/Desk%2C_Table.fbx",
+        "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "changes": "Converted from FBX to 20 fps avatar landmarks; fingertips estimated from the rig."
+      }
+    },
+    {
+      "id": "mysign-bag",
+      "label": "Bag",
+      "sha256": "f35c50aa58a5252ad753d85ef78ed0ee5e39657c925c4fcb4708d77feba25774",
+      "attribution": {
+        "credit": "Jiayu Shen, Kalin Stefanov, Lay-Ki Soon, Vee Yee Chong, Alpha Agape Gopalai, and KokSheik Wong (MySign, 2026)",
+        "source": "https://huggingface.co/datasets/mysigner/MySign/blob/976b74b047620a681a185fad334fe41359a6f932/Signer001/Bag.fbx",
+        "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "changes": "Converted from FBX to 20 fps avatar landmarks; fingertips estimated from the rig."
+      }
+    },
+    {
+      "id": "mysign-box",
+      "label": "Box",
+      "sha256": "56eee73dcf766850eb37fc2e88f7dc80bf9ce29033db892eb94332e4419640ce",
+      "attribution": {
+        "credit": "Jiayu Shen, Kalin Stefanov, Lay-Ki Soon, Vee Yee Chong, Alpha Agape Gopalai, and KokSheik Wong (MySign, 2026)",
+        "source": "https://huggingface.co/datasets/mysigner/MySign/blob/976b74b047620a681a185fad334fe41359a6f932/Signer001/Box.fbx",
+        "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "changes": "Converted from FBX to 20 fps avatar landmarks; fingertips estimated from the rig."
+      }
+    },
+    {
+      "id": "mysign-pencil",
+      "label": "Pencil",
+      "sha256": "7239ca3890ff4f7729fbe751fe5df067bc810256461aa43e8f90e102846a2d03",
+      "attribution": {
+        "credit": "Jiayu Shen, Kalin Stefanov, Lay-Ki Soon, Vee Yee Chong, Alpha Agape Gopalai, and KokSheik Wong (MySign, 2026)",
+        "source": "https://huggingface.co/datasets/mysigner/MySign/blob/976b74b047620a681a185fad334fe41359a6f932/Signer001/Pencil.fbx",
+        "license": "CC BY-NC-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "changes": "Converted from FBX to 20 fps avatar landmarks; fingertips estimated from the rig."
+      }
+    }
+  ]
+}

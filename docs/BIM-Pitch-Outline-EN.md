@@ -12,7 +12,7 @@
 
 | Entry point | What the user does | Demo status |
 | --- | --- | --- |
-| 0. Text-to-sign page | Type or paste Malay or English text in a Google Translate-style layout. Select a supported word to see its BIM sign beside the original. | Planned interface |
+| 0. Text-to-sign page | Type or paste Malay or English text. Select a supported word or phrase to see its BIM sign beside the original. | Local M1 demo via `npm run start:bim`. Three demo motions are pending BIM user review. |
 | 1. Meeting captions | Follow a speaker’s captions and see a sign for a supported term. | The classroom prototype accepts microphone input. Direct meeting-platform integration is planned. |
 | 2. Highlighted browser text | Highlight a phrase on a webpage, view its sign, then continue reading in place. | Planned interface |
 | 3. YouTube captions | Watch a video and see the sign associated with a supported caption. | Existing prototype matches a complete caption against a small sign library. |
